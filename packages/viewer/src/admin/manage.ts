@@ -221,7 +221,7 @@ function categoryForm(existing?: CategoryRecord): Promise<boolean> {
         lane: laneN,
         source: (source.control as HTMLSelectElement).value,
       };
-      return { save: async () => void (await api.putCategory(cat)) };
+      return { save: async () => void (await (existing ? api.putCategory(cat) : api.createCategory(cat))) };
     },
   });
 }

@@ -5,7 +5,7 @@ import type { Publisher } from './publisher';
 import {
   NotFoundError, ValidationError,
   deleteCategory, deleteEntry, deleteEpoch, getEntry, insertEntries, insertEntry, insertEpoch,
-  listCategories, listEpochs, searchEntries, updateEntry, updateEpoch, upsertCategory,
+  insertCategory, listCategories, listEpochs, searchEntries, updateEntry, updateEpoch, upsertCategory,
   type CategoryInput, type EntryInput, type EpochInput,
 } from '../db/repo';
 
@@ -57,6 +57,12 @@ export function adminApi(db: Database.Database, publisher: Publisher): Hono<Auth
   api.get('/status', (c) => c.json(publisher.status()));
 
   api.get('/categories', (c) => c.json(listCategories(db)));
+  api.post('/categories', async (c) => {
+    const body = await readObject(c);
+    insertCategory(db, body as unknown as CategoryInput);
+    changed();
+    return c.json({ ok: true });
+  });
   api.put('/categories/:id', async (c) => {
     const body = await readObject(c);
     upsertCategory(db, { ...body, id: c.req.param('id') } as unknown as CategoryInput);

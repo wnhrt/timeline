@@ -68,7 +68,7 @@ function setIf<T extends object, K extends string, V>(o: T, k: K, v: V | null): 
   if (v !== null) (o as Record<string, unknown>)[k] = v;
 }
 
-export function upsertCategory(db: Db, c: CategoryInput): void {
+function checkCategory(c: CategoryInput): void {
   if (typeof c.id !== 'string' || !CATEGORY_ID.test(c.id))
     throw new ValidationError('id', 'Kategorie-ID: 1–32 Zeichen aus a–z, 0–9 und Bindestrich');
   if (!c.name?.trim()) throw new ValidationError('name');
@@ -76,12 +76,10 @@ export function upsertCategory(db: Db, c: CategoryInput): void {
   if (typeof c.source !== 'string') throw new ValidationError('source');
   checkColor(c.color);
   if (!Number.isInteger(c.lane)) throw new ValidationError('lane');
-  db.prepare(
-    `INSERT INTO categories (id, name, color, icon, lane, source, fields_schema, default_sort)
-     VALUES (@id, @name, @color, @icon, @lane, @source, @fs, @ds)
-     ON CONFLICT(id) DO UPDATE SET name=@name, color=@color, icon=@icon, lane=@lane,
-       source=@source, fields_schema=@fs, default_sort=@ds`,
-  ).run({
+}
+
+function categoryParams(c: CategoryInput) {
+  return {
     id: c.id,
     name: c.name,
     color: c.color,
@@ -90,7 +88,28 @@ export function upsertCategory(db: Db, c: CategoryInput): void {
     source: c.source,
     fs: c.fieldsSchema === undefined ? null : JSON.stringify(c.fieldsSchema),
     ds: nn(c.defaultSort),
-  });
+  };
+}
+
+/** Legt eine Kategorie nur neu an; eine vorhandene ID ist ein Validierungsfehler am Feld id. */
+export function insertCategory(db: Db, c: CategoryInput): void {
+  checkCategory(c);
+  if (db.prepare('SELECT 1 FROM categories WHERE id = ?').get(c.id))
+    throw new ValidationError('id', 'Kategorie-ID existiert bereits');
+  db.prepare(
+    `INSERT INTO categories (id, name, color, icon, lane, source, fields_schema, default_sort)
+     VALUES (@id, @name, @color, @icon, @lane, @source, @fs, @ds)`,
+  ).run(categoryParams(c));
+}
+
+export function upsertCategory(db: Db, c: CategoryInput): void {
+  checkCategory(c);
+  db.prepare(
+    `INSERT INTO categories (id, name, color, icon, lane, source, fields_schema, default_sort)
+     VALUES (@id, @name, @color, @icon, @lane, @source, @fs, @ds)
+     ON CONFLICT(id) DO UPDATE SET name=@name, color=@color, icon=@icon, lane=@lane,
+       source=@source, fields_schema=@fs, default_sort=@ds`,
+  ).run(categoryParams(c));
 }
 
 export function validateEntry(db: Db, e: EntryInput): void {

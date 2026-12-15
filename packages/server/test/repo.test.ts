@@ -5,7 +5,7 @@ import {
   ValidationError, upsertCategory, insertEntry, insertEpoch,
   listCategories, listEntries, listEpochs, type EntryInput,
   NotFoundError, getEntry, updateEntry, searchEntries, findBySource, deleteEntry,
-  insertEntries, deleteCategory, updateEpoch, deleteEpoch,
+  insertEntries, deleteCategory, updateEpoch, deleteEpoch, insertCategory,
 } from '../src/db/repo';
 
 const cat = { id: 'film', name: 'Filme', color: '#aa00ff', icon: 'film', lane: 1, source: 'tmdb' };
@@ -183,5 +183,25 @@ describe('Verwaltung', () => {
     expect(() => updateEpoch(db, 999, ep)).toThrow(NotFoundError);
     expect(deleteEpoch(db, id)).toBe(true);
     expect(deleteEpoch(db, id)).toBe(false);
+  });
+});
+
+describe('insertCategory', () => {
+  it('legt neu an und lehnt eine vorhandene ID ab, ohne sie zu verändern', () => {
+    insertCategory(db, { ...cat, id: 'musik', name: 'Musik' });
+    expect(listCategories(db).map((c) => c.id)).toContain('musik');
+    try {
+      insertCategory(db, { ...cat, name: 'Überschrieben' });
+      throw new Error('kein Fehler');
+    } catch (e) {
+      expect(e).toBeInstanceOf(ValidationError);
+      expect((e as ValidationError).field).toBe('id');
+      expect((e as ValidationError).message).toBe('Kategorie-ID existiert bereits');
+    }
+    expect(listCategories(db).find((c) => c.id === 'film')?.name).toBe('Filme');
+  });
+
+  it('prüft die Felder wie upsertCategory', () => {
+    expect(fieldOf(() => insertCategory(db, { ...cat, id: 'neu', color: 'red' }))).toBe('color');
   });
 });

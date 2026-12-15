@@ -153,6 +153,16 @@ describe('Kategorien, Epochen, Status', () => {
     expect((await send('DELETE', '/admin/api/categories/musik')).status).toBe(200);
   });
 
+  it('Kategorie POST legt nur neu an: vorhandene ID gibt 422 am Feld id', async () => {
+    const { send } = await setupApp();
+    expect((await send('POST', '/admin/api/categories', { ...cat, id: 'musik' })).status).toBe(200);
+    const res = await send('POST', '/admin/api/categories', { ...cat, id: 'filme', name: 'Überschrieben' });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'validation', field: 'id', message: 'Kategorie-ID existiert bereits' });
+    const list = (await (await send('GET', '/admin/api/categories')).json()) as { id: string; name: string }[];
+    expect(list.find((c) => c.id === 'filme')?.name).toBe('Filme');
+  });
+
   it('Epochen anlegen, ändern, auflisten, löschen', async () => {
     const { send } = await setupApp();
     const epoch = {

@@ -79,6 +79,8 @@ export const api = {
   status: () => call<AdminStatus>('GET', '/status'),
 
   categories: () => call<(CategoryInput & Record<string, unknown>)[]>('GET', '/categories'),
+  /** Nur anlegen: eine vorhandene ID ergibt 422 am Feld id, statt die Kategorie zu überschreiben. */
+  createCategory: (c: CategoryInput) => call<{ ok: true }>('POST', '/categories', c),
   putCategory: (c: CategoryInput) => call<{ ok: true }>('PUT', `/categories/${enc(c.id)}`, c),
   deleteCategory: (id: string) => call<{ ok: true }>('DELETE', `/categories/${enc(id)}`),
 

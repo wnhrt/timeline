@@ -262,6 +262,23 @@ test('6: neue Kategorie „Musik“ erscheint als Schalter in der Leseansicht', 
   await expect(page.locator('#toggles').getByRole('button', { name: /Musik/ })).toBeVisible();
 });
 
+test('6b: neue Kategorie mit vorhandener ID wird abgelehnt und überschreibt nichts', async ({ page }) => {
+  await login(page);
+  await page.getByRole('button', { name: 'Kategorien & Epochen' }).click();
+  const manage = page.getByRole('dialog');
+  await manage.getByRole('button', { name: 'Neue Kategorie' }).click();
+  const form = page.getByRole('dialog').last();
+  await form.getByLabel('ID').fill('filme');
+  await form.getByLabel('Name').fill('Überschrieben');
+  await form.getByLabel('Symbol').fill('x');
+  await form.getByLabel('Spur').fill('3');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(form.getByText('Kategorie-ID existiert bereits')).toBeVisible();
+  await form.getByRole('button', { name: 'Abbrechen' }).click();
+  const list = (await (await page.request.get('/admin/api/categories')).json()) as { id: string; name: string }[];
+  expect(list.find((c) => c.id === 'filme')?.name).not.toBe('Überschrieben');
+});
+
 test('7: Schreibzugriff mit fremdem Origin wird mit 403 abgelehnt', async ({ page }) => {
   await login(page);
   const r = await page.request.post('/admin/api/entries', {
