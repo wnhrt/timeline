@@ -3,6 +3,8 @@ import type { PubEntry } from '@zeitlinie/core';
 import { startViewer } from '../viewer';
 import type { ViewerHandle } from '../viewer';
 import { api } from './api';
+import { openBatchTable } from './batchTable';
+import { openManage } from './manage';
 import { confirmDeleteText, entryToDraft, newDraft, openEntryForm } from './entryForm';
 
 const POLL_MS = 300;
@@ -81,6 +83,20 @@ async function newEntry(): Promise<void> {
   await run(() => openEntryForm({ draft: newDraft(first.id, handle!.view()), categories }));
 }
 
+async function batchEntries(): Promise<void> {
+  if (!handle) return;
+  const categories = handle.categories();
+  if (!categories[0]) {
+    showError('Es gibt noch keine Kategorie. Bitte zuerst eine Kategorie anlegen.');
+    return;
+  }
+  await run(() => openBatchTable({ drafts: [], categories }));
+}
+
+async function manage(): Promise<void> {
+  await run(() => openManage());
+}
+
 async function editEntry(e: PubEntry): Promise<void> {
   if (!handle) return;
   const base = await api.getEntry(e.id);
@@ -126,12 +142,8 @@ function buildBar(): void {
   if (!bar) return;
   const nav = document.createElement('div');
   nav.className = 'admin-buttons';
-  const batch = button('Mehrere Einträge');
-  const meta = button('Kategorien & Epochen');
-  for (const b of [batch, meta]) {
-    b.disabled = true;
-    b.title = 'folgt';
-  }
+  const batch = button('Mehrere Einträge', guarded(batchEntries));
+  const meta = button('Kategorien & Epochen', guarded(manage));
   batch.id = 'admin-batch';
   meta.id = 'admin-meta';
   const create = button('Neuer Eintrag', guarded(newEntry));

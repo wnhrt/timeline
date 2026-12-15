@@ -28,3 +28,26 @@
 .entry-dialog .buttons button { padding: 4px 12px; font: inherit; cursor: pointer; }
 .entry-dialog .buttons .danger { margin-left: auto; color: #c0392b; }
 .entry-dialog :focus-visible { outline: 2px solid #1a5fb4; outline-offset: 1px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.batch-dialog { width: min(72rem, 96vw); }
+.batch-scroll { overflow-x: auto; margin-bottom: 8px; }
+.batch-table { width: 100%; border-collapse: collapse; }
+.batch-table th { text-align: left; font-size: 13px; padding: 2px 4px; }
+.batch-table td { vertical-align: top; padding: 2px 4px; }
+.batch-table td input[type="text"], .batch-table td input[type="number"], .batch-table td select, .batch-table td textarea { min-width: 7rem; }
+.batch-table td input[type="number"] { min-width: 4rem; width: 4.5rem; }
+.batch-table .time-field > label:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.batch-table .time-field { margin-bottom: 0; }
+.batch-table textarea.collapsed { height: 2em; resize: none; overflow: hidden; }
+.batch-table td button { padding: 2px 8px; font: inherit; cursor: pointer; }
+.batch-dialog > form > button { padding: 4px 12px; font: inherit; cursor: pointer; }
+.manage-dialog { width: min(40rem, 94vw); }
+.manage-dialog h3 { margin: 12px 0 6px; font-size: 16px; }
+.manage-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.manage-list li { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.manage-list .label { flex: 1 1 auto; }
+.manage-list .swatch { width: 14px; height: 14px; border: 1px solid #888; border-radius: 3px; }
+.manage-dialog button { padding: 3px 10px; font: inherit; cursor: pointer; }
+.manage-dialog button.danger { color: #c0392b; }
+.manage-dialog button:disabled { cursor: not-allowed; opacity: 0.6; }
