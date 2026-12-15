@@ -26,6 +26,10 @@ interface Tile {
   single: boolean;
   gaveUpAt: number;
   lastUsed: number;
+  /** Wartezeit nach Fehlschlag ist abgelaufen; Tile darf wieder angefragt werden. */
+  retryReady: boolean;
+  /** Priorität laut letztem ensure: 0 sichtbar, 1 Vorabladen, 2 gröberer Rückfall. */
+  prio: number;
 }
 
 /**
@@ -39,6 +43,9 @@ export class TileLoader {
   private readonly retryDelays: number[];
   private readonly listeners: (() => void)[] = [];
   private queue: Tile[] = [];
+  private wantedKeys = new Set<string>();
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private disposed = false;
   private inflight = 0;
   private clock = 0;
   private version = 0;
@@ -63,40 +70,57 @@ export class TileLoader {
     this.listeners.push(cb);
   }
 
+  /** Beendet Wiederholungs-Timer und weitere Anfragen; bereits laufende Antworten werden ignoriert. */
+  dispose(): void {
+    this.disposed = true;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    this.queue = [];
+    this.listeners.length = 0;
+  }
+
   ensure(cam: Camera): void {
+    if (this.disposed) return;
     const span = cam.span;
     if (!(span > 0) || !Number.isFinite(cam.center)) return;
     const level = levelForSpan(span);
-    const lo = cam.center - span / 2;
-    const hi = cam.center + span / 2;
+    const margin = span * VISIBLE_MARGIN;
+    const lo = cam.center - span / 2 - margin;
+    const hi = cam.center + span / 2 + margin;
     const visible = tilesInRange(level, lo, hi);
     const inView = new Set(visible);
     const ahead = [...tilesInRange(level, lo - span, lo), ...tilesInRange(level, hi, hi + span)].filter(
       (i) => !inView.has(i),
     );
+    const coarse = level < MAX_LEVEL ? tilesInRange(level + 1, lo, hi) : [];
 
-    const margin = span * VISIBLE_MARGIN;
-    this.view = { level, lo: lo - margin, hi: hi + margin };
-    this.protectedKeys = new Set(visible.map((i) => `${level}/${i}`));
+    this.view = { level, lo, hi };
+    this.protectedKeys = new Set([
+      ...visible.map((i) => `${level}/${i}`),
+      ...coarse.map((i) => `${level + 1}/${i}`),
+    ]);
+    this.wantedKeys = new Set();
     const wanted: Tile[] = [];
-    const push = (lvl: number, idx: number): void => {
+    const push = (lvl: number, idx: number, prio: number): void => {
       const tile = this.tileFor(lvl, idx);
       if (!tile) return;
       tile.lastUsed = ++this.clock;
+      tile.prio = prio;
+      this.wantedKeys.add(`${lvl}/${idx}`);
       if (tile.status === 'gaveup') {
         if (Date.now() - tile.gaveUpAt < GIVE_UP_RETRY_MS) return;
         tile.status = 'waiting';
         tile.failures = 0;
         tile.single = true;
         wanted.push(tile);
-      } else if (tile.status === 'waiting' && tile.failures === 0) {
+      } else if (tile.status === 'waiting' && (tile.failures === 0 || tile.retryReady)) {
         wanted.push(tile);
       }
     };
-    for (const i of visible) push(level, i);
-    for (const i of ahead) push(level, i);
+    for (const i of visible) push(level, i, 0);
+    for (const i of ahead) push(level, i, 1);
     // Eine gröbere Stufe als Rückfall, damit beim Zoomen sofort etwas zu sehen ist.
-    if (level < MAX_LEVEL) for (const i of tilesInRange(level + 1, lo, hi)) push(level + 1, i);
+    for (const i of coarse) push(level + 1, i, 2);
     this.queue = wanted;
     this.pump();
   }
@@ -188,6 +212,8 @@ export class TileLoader {
         single: false,
         gaveUpAt: 0,
         lastUsed: ++this.clock,
+        retryReady: false,
+        prio: 0,
       };
       this.tiles.set(k, tile);
     }
@@ -195,9 +221,10 @@ export class TileLoader {
   }
 
   private pump(): void {
-    while (this.inflight < MAX_CONCURRENT && this.queue.length > 0) {
+    while (!this.disposed && this.inflight < MAX_CONCURRENT && this.queue.length > 0) {
       const tile = this.queue.shift()!;
       if (tile.status !== 'waiting') continue;
+      tile.retryReady = false;
       void this.load(tile);
     }
   }
@@ -213,14 +240,15 @@ export class TileLoader {
       // wird unten wie ein Fehlschlag behandelt
     }
     this.inflight--;
+    if (this.disposed) return;
     if (entries) {
       tile.entries = entries;
       tile.status = 'loaded';
       tile.failures = 0;
       tile.single = false;
       this.version++;
-      this.evict();
-      if (this.affectsView(tile)) this.notify();
+      const evictedVisible = this.evict();
+      if (evictedVisible || this.affectsView(tile)) this.notify();
     } else {
       this.fail(tile);
     }
@@ -244,26 +272,38 @@ export class TileLoader {
       return;
     }
     tile.status = 'waiting';
-    setTimeout(() => {
-      if (tile.status !== 'waiting') return;
-      this.queue.unshift(tile);
+    tile.retryReady = false;
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      if (this.disposed || tile.status !== 'waiting') return;
+      tile.retryReady = true;
+      // Nur einreihen, wenn der Bereich noch gebraucht wird; sonst holt das nächste ensure es nach.
+      if (!this.wantedKeys.has(`${tile.level}/${tile.index}`)) return;
+      let i = this.queue.findIndex((q) => q.prio > tile.prio);
+      if (i < 0) i = this.queue.length;
+      this.queue.splice(i, 0, tile);
       this.pump();
     }, delay);
+    this.timers.add(timer);
   }
 
-  private evict(): void {
+  /** Gibt true zurück, wenn dabei eine Kachel verworfen wurde, die die aktuelle Ansicht betraf. */
+  private evict(): boolean {
+    let affected = false;
     let loaded = 0;
     for (const t of this.tiles.values()) if (t.status === 'loaded') loaded++;
-    if (loaded <= this.cacheSize) return;
+    if (loaded <= this.cacheSize) return false;
     const candidates = [...this.tiles.entries()]
       .filter(([k, t]) => t.status === 'loaded' && !this.protectedKeys.has(k))
       .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-    for (const [k] of candidates) {
+    for (const [k, t] of candidates) {
       if (loaded <= this.cacheSize) break;
+      if (this.affectsView(t)) affected = true;
       this.tiles.delete(k);
       loaded--;
       this.version++;
     }
+    return affected;
   }
 
   private notify(): void {

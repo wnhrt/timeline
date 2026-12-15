@@ -42,7 +42,7 @@ function controlled() {
 }
 
 const flush = async () => {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
 function cam(center: number, span: number): Camera {
@@ -142,12 +142,58 @@ describe('TileLoader', () => {
     expect(f.pending).toHaveLength(0);
   });
 
-  it('wirft bei synchron werfendem fetchJson nicht', async () => {
+  it('wirft bei synchron werfendem fetchJson nicht und wiederholt', async () => {
+    let n = 0;
     const loader = new TileLoader(manifest({ '0': [[1985, 1, 'a']] }), () => {
-      throw new Error('sync');
+      n++;
+      if (n === 1) throw new Error('sync');
+      return new Promise(() => {});
     });
     expect(() => loader.ensure(cam(1985.5, 10))).not.toThrow();
     await flush();
+    expect(n).toBe(1);
+    vi.advanceTimersByTime(2000);
+    await flush();
+    expect(n).toBe(2);
+  });
+
+  it('holt eine Wiederholung nach, auch wenn bei Ablauf des Timers alle 6 Plätze belegt sind und ensure läuft', async () => {
+    const f = controlled();
+    const tiles: [number, number, string][] = [];
+    for (let y = 1900; y < 1920; y++) tiles.push([y, 1, 'h']);
+    const loader = new TileLoader(manifest({ '0': tiles }), f.fetchJson);
+    const c = cam(1910, 10);
+    loader.ensure(c);
+    expect(f.pending).toHaveLength(6);
+    const first = f.pending[0] as Pending;
+    f.take(first.path).reject(new Error('x'));
+    await flush();
+    // Platz wird sofort von einer anderen Kachel belegt
+    expect(f.pending).toHaveLength(6);
+    vi.advanceTimersByTime(2000); // Timer feuert, alle 6 Plätze belegt
+    loader.ensure(c); // ersetzt die Warteschlange
+    const calls0 = f.calls.filter((p) => p === first.path).length;
+    expect(calls0).toBe(1);
+    // Plätze freigeben, bis die Wiederholung drankommt
+    for (let i = 0; i < 30 && f.calls.filter((p) => p === first.path).length < 2; i++) {
+      f.pending.shift()!.resolve([]);
+      await flush();
+    }
+    expect(f.calls.filter((p) => p === first.path)).toHaveLength(2);
+  });
+
+  it('dispose beendet Wiederholungen und weitere Anfragen', async () => {
+    const f = controlled();
+    const loader = new TileLoader(manifest({ '0': [[1985, 1, 'a']] }), f.fetchJson);
+    const c = cam(1985.5, 10);
+    loader.ensure(c);
+    f.take('tiles/0/1985.a.json').reject(1);
+    await flush();
+    loader.dispose();
+    vi.advanceTimersByTime(100000);
+    await flush();
+    loader.ensure(c);
+    expect(f.calls).toHaveLength(1);
   });
 
   it('verwirft bei cacheSize 2 die am längsten unbenutzte Kachel', async () => {
@@ -208,19 +254,19 @@ describe('TileLoader', () => {
     const tiles: [number, number, string][] = [];
     for (let y = 1900; y < 1920; y++) tiles.push([y, 1, 'h']);
     const loader = new TileLoader(manifest({ '0': tiles }), f.fetchJson);
-    loader.ensure(cam(1910, 10)); // sichtbar 1905..1915, Vorabladen 1895..1925
+    loader.ensure(cam(1910, 10)); // sichtbar 1904..1916 (mit Rand), Vorabladen 1895..1925
     expect(f.pending).toHaveLength(6);
     for (const p of f.pending) {
       const y = Number((p.path.split('/')[2] ?? '').split('.')[0]);
-      expect(y).toBeGreaterThanOrEqual(1905);
-      expect(y).toBeLessThanOrEqual(1915);
+      expect(y).toBeGreaterThanOrEqual(1904);
+      expect(y).toBeLessThanOrEqual(1916);
     }
     f.pending.shift()!.resolve([]);
     await flush();
     expect(f.pending).toHaveLength(6);
   });
 
-  it('laden gleiche Kachel nie doppelt gleichzeitig', () => {
+  it('lädt dieselbe Kachel nie doppelt gleichzeitig', () => {
     const f = controlled();
     const loader = new TileLoader(manifest({ '0': [[1985, 1, 'a']] }), f.fetchJson);
     const c = cam(1985.5, 10);
