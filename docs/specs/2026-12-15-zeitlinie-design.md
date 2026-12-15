@@ -114,7 +114,12 @@ Gemeinsame Schnittstelle je Quelle: *Kandidaten für Zeitraum suchen* (Zeitraum,
 
 ### 7.7 Verwaltung
 
-- Login mit Passwort, Sitzung per Cookie, nur ein Konto. **[Vorschlag]**
+- Login über OpenID Connect mit dem vorhandenen Rauthy als Anbieter. **[Entscheidung Nutzer]**
+  - Ablauf: Authorization Code Flow mit PKCE; der Verwaltungsserver ist ein vertraulicher Client (Client-Secret nur auf dem Server). **[Vorschlag]**
+  - Zugelassen ist nur, wer in einer konfigurierten Liste steht (E-Mail-Adresse mit `email_verified`, alternativ `sub`). Alle anderen erhalten „kein Zugriff“, auch wenn die Anmeldung bei Rauthy gelingt. **[Vorschlag]**
+  - Danach eigene Sitzung per Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`); Abmelden beendet die Sitzung lokal und, falls Rauthy es anbietet, über RP-initiated Logout. **[Vorschlag]**
+  - Konfiguration über Umgebungsvariablen: Issuer-URL, Client-ID, Client-Secret, Redirect-URL, zugelassene Nutzer. **[Vorschlag]**
+  - Die Leseansicht braucht keine Anmeldung (Zugang über das VPN). **[Entscheidung Nutzer]**
 - Auf der Zeitlinie: „Hinzufügen“ → Kategorie wählen → Kandidatenliste für das aktuelle Jahr bzw. den sichtbaren Zeitraum, sortiert, durchsuchbar, seitenweise; bereits vorhandene markiert.
 - **Einzeln**: Kandidat wählen → Formular mit vorbelegten Feldern (Datum, Wichtigkeit, Beschreibung) → speichern.
 - **Gesammelt (Batch)**: mehrere Kandidaten ankreuzen → Tabelle mit allen ausgewählten und vorbelegten Feldern, dort einzeln anpassbar → gemeinsam speichern. **[Entscheidung Nutzer: Batch; Ablauf: Vorschlag]**
@@ -131,7 +136,7 @@ Gemeinsame Schnittstelle je Quelle: *Kandidaten für Zeitraum suchen* (Zeitraum,
 ### 7.9 Betrieb
 
 - Ein Server im VPN: Webserver für die statischen Dateien und Bilder, daneben der Verwaltungsserver. **[Vorschlag]**
-- Der Server braucht ausgehenden Zugang zu TMDB und Wikidata (für Verwaltung und Bilder).
+- Der Server braucht ausgehenden Zugang zu TMDB und Wikidata (für Verwaltung und Bilder) sowie zu Rauthy (Discovery, Token-Abruf).
 - Regelmäßige Sicherung der SQLite-Datei und des Bildordners.
 - API-Schlüssel nur auf dem Verwaltungsserver.
 
@@ -144,3 +149,4 @@ Frameworks und Bibliotheken, Canvas vs. WebGL im Detail, Kachelformat und -grenz
 - TMDB-Nutzungsbedingungen für interne Nutzung und gespeicherte Poster; Rate-Limits.
 - Ob Impressum/Datenschutzerklärung im VPN nötig sind.
 - Betriebssystem/Umgebung des Servers im VPN.
+- Client in Rauthy anlegen (Redirect-URL der Verwaltung); Issuer-URL und zugelassene Nutzer festlegen.

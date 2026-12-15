@@ -12,7 +12,7 @@
 
 **Gesamtvorhaben in drei Plänen** (jeder liefert lauffähige Software):
 1. *Dieser Plan:* Fundament + Leseansicht (Abschnitte 7.2, 7.3, 7.5, 7.6, 7.8 der Spec).
-2. Verwaltung: Login, Einträge/Kategorien/Epochen bearbeiten, Batch-Speichern, automatisches Veröffentlichen (7.7, 7.9).
+2. Verwaltung: Login per OpenID Connect (Rauthy), Einträge/Kategorien/Epochen bearbeiten, Batch-Speichern, automatisches Veröffentlichen (7.7, 7.9).
 3. Quellen: TMDB- und Wikidata-Adapter, Kandidatenliste, Bilder herunterladen und verkleinern (7.4).
 
 ## Global Constraints
