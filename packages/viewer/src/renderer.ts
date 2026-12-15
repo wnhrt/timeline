@@ -13,6 +13,7 @@ export interface Scene {
   epochs: PubEpoch[];
   entries: PubEntry[];
   spans: PubEntry[];
+  /** Gegenwart als Dezimaljahr (Tagesmitte von heute) für die Linie „heute“. */
   nowYear: number;
   /** Höhe der Zeichenfläche in CSS-Pixeln. */
   height: number;
@@ -41,6 +42,16 @@ function measureCached(ctx: CanvasRenderingContext2D, text: string): number {
   return m;
 }
 
+export interface DrawnEpoch {
+  name: string;
+  layer: PubEpoch['layer'];
+  /** Sichtbarer Bereich in px (auf die Zeichenfläche begrenzt). */
+  x0: number;
+  x1: number;
+  /** Name wurde ins Band geschrieben. */
+  labeled: boolean;
+}
+
 export interface DrawnLane {
   categoryId: string;
   /** y der obersten Zeile. */
@@ -55,7 +66,7 @@ export interface DrawnLane {
 export function draw(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
-): { lanes: DrawnLane[]; ticks: Tick[] } {
+): { lanes: DrawnLane[]; ticks: Tick[]; epochs: DrawnEpoch[] } {
   const { cam } = scene;
   const w = cam.pxWidth;
   const h = scene.height;
@@ -66,6 +77,7 @@ export function draw(
   const bodyTop = AXIS_HEIGHT;
   const layered = [...scene.epochs].sort((a, b) => LAYERS.indexOf(a.layer) - LAYERS.indexOf(b.layer));
   ctx.font = SMALL_FONT;
+  const drawnEpochs: DrawnEpoch[] = [];
   for (const ep of layered) {
     const [t0, t1] = entryRange(ep.s, ep.e);
     const x0 = Math.max(cam.toX(t0), 0);
@@ -78,7 +90,9 @@ export function draw(
     ctx.fillRect(x0, bodyTop, 1, h - bodyTop);
     ctx.globalAlpha = 1;
     const tw = measureCached(ctx, ep.name);
-    if (x1 - x0 >= tw + 12) {
+    const labeled = x1 - x0 >= tw + 12;
+    drawnEpochs.push({ name: ep.name, layer: ep.layer, x0, x1, labeled });
+    if (labeled) {
       const y = h - 8 - LAYERS.indexOf(ep.layer) * 13;
       ctx.fillStyle = ep.color;
       ctx.globalAlpha = 0.9;
@@ -190,7 +204,7 @@ export function draw(
         ctx.fill();
       }
       if (p.label) {
-        const [bs] = labelBox(p, measure(p.label));
+        const bs = p.labelBox ? p.labelBox[0] : labelBox(p, measure(p.label))[0];
         ctx.fillStyle = '#1a1a1a';
         ctx.fillText(p.label, bs, y + ROW_HEIGHT / 2 - 1);
       }
@@ -221,11 +235,19 @@ export function draw(
     ctx.moveTo(Math.round(nx) + 0.5, AXIS_HEIGHT);
     ctx.lineTo(Math.round(nx) + 0.5, h);
     ctx.stroke();
+    // Beschriftung unten (über den Epochennamen), mit hellem Rand, damit sie Einträge nicht verdeckt.
     ctx.font = SMALL_FONT;
+    const right = nx > w - 40;
+    const lx = nx + (right ? -4 : 4);
+    const ly = h - 8 - LAYERS.length * 13;
+    ctx.textAlign = right ? 'right' : 'left';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.strokeText('heute', lx, ly);
     ctx.fillStyle = '#d33';
-    ctx.textAlign = nx > w - 40 ? 'right' : 'left';
-    ctx.fillText('heute', nx + (nx > w - 40 ? -4 : 4), AXIS_HEIGHT + 8);
+    ctx.fillText('heute', lx, ly);
     ctx.textAlign = 'left';
+    ctx.lineWidth = 1;
   }
-  return { lanes, ticks: drawnTicks };
+  return { lanes, ticks: drawnTicks, epochs: drawnEpochs };
 }

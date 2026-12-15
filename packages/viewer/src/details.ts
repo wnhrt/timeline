@@ -46,11 +46,17 @@ export class DetailPanel {
     if (back && back.isConnected) back.focus();
   }
 
+  /**
+   * Zeigt den Eintrag. Der Fokus wandert nur beim Öffnen (einmal) auf die Überschrift; die
+   * Überschrift bleibt beim Nachladen dasselbe Element, damit der Fokus nicht verloren geht.
+   */
   async show(entry: PubEntry): Promise<void> {
     const mine = ++this.token;
-    if (this.root.hidden && document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
+    const opening = this.root.hidden;
+    if (opening && document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
     this.root.hidden = false;
     this.render(entry.t, formatRange(entry.s, entry.e), undefined, 'Lädt …');
+    if (opening) this.root.querySelector('h2')?.focus();
     try {
       const d = (await this.fetchJson(`entries/${entry.id}.${entry.h}.json`)) as EntryDetail;
       if (mine !== this.token) return;
@@ -62,18 +68,34 @@ export class DetailPanel {
   }
 
   private render(title: string, date: string, d?: EntryDetail, note?: string): void {
-    const close = el('button', 'Schließen', 'close');
-    close.type = 'button';
-    close.addEventListener('click', () => this.close());
-    const nodes: Node[] = [close, el('h2', title), el('p', date, 'date')];
+    // Schließen-Knopf und Überschrift bleiben dieselben Elemente (nie aushängen: das nähme den Fokus).
+    let h2 = this.root.querySelector('h2');
+    if (!h2) {
+      const close = el('button', 'Schließen', 'close');
+      close.type = 'button';
+      close.addEventListener('click', () => this.close());
+      h2 = el('h2');
+      h2.tabIndex = -1;
+      this.root.replaceChildren(close, h2);
+    }
+    h2.textContent = title;
+    while (h2.nextSibling) h2.nextSibling.remove();
+    const nodes: Node[] = [];
+    if (d?.ot && d.ot !== d.t) nodes.push(el('p', `Originaltitel: ${d.ot}`, 'orig'));
+    nodes.push(el('p', date, 'date'));
     if (note) nodes.push(el('p', note));
     if (d) {
-      if (d.th) {
+      // Detailgröße, falls vorhanden, sonst die Vorschau; immer vom eigenen Server (Datenpfad).
+      const src = d.img ?? d.th;
+      if (src) {
+        const fig = el('figure');
         const img = el('img');
-        img.src = `${this.dataBase}${d.th}`;
+        img.src = `${this.dataBase}${src}`;
         img.alt = '';
         img.loading = 'lazy';
-        nodes.push(img);
+        fig.append(img);
+        if (d.cr) fig.append(el('figcaption', `Bild: ${d.cr}`, 'credit'));
+        nodes.push(fig);
       }
       if (d.d) nodes.push(el('p', d.d));
       if (d.tags.length > 0) {
@@ -92,27 +114,28 @@ export class DetailPanel {
         nodes.push(p);
       }
     }
-    this.root.replaceChildren(...nodes);
-    const h2 = this.root.querySelector('h2');
-    if (h2) {
-      h2.tabIndex = -1;
-      h2.focus();
-    }
+    h2.after(...nodes);
   }
 }
 
 const LIST_MAX = 300;
 
-/** Listenansicht (Screenreader): sichtbare Einträge, höchstens alle 300 ms aktualisiert. */
+/**
+ * Listenansicht (Screenreader, Tastatur): sichtbare Einträge als Schaltflächen, die den
+ * Detailbereich öffnen; höchstens alle 300 ms aktualisiert. Unveränderte Listen werden nicht neu
+ * aufgebaut, und der Fokus bleibt auf demselben Eintrag.
+ */
 export class ListView {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastRun = 0;
   private pending: (() => PubEntry[]) | null = null;
+  private signature = '';
 
   constructor(
     private readonly details: HTMLDetailsElement,
     private readonly list: HTMLElement,
     private readonly note: HTMLElement,
+    private readonly onSelect: (entry: PubEntry) => void,
   ) {
     details.addEventListener('toggle', () => this.schedule());
   }
@@ -136,14 +159,28 @@ export class ListView {
   private fill(entries: PubEntry[]): void {
     const sorted = [...entries].sort((a, b) => entryRange(a.s, a.e)[0] - entryRange(b.s, b.e)[0] || a.id - b.id);
     const shown = sorted.slice(0, LIST_MAX);
+    const sig = `${sorted.length}|${shown.map((e) => `${e.id}.${e.h}`).join(',')}`;
+    if (sig === this.signature) return;
+    this.signature = sig;
     this.note.textContent =
       sorted.length > LIST_MAX ? `${LIST_MAX} von ${sorted.length} Einträgen – näher heranzoomen zeigt mehr.` : `${sorted.length} Einträge`;
+    const active = document.activeElement;
+    const focusedId =
+      active instanceof HTMLElement && this.list.contains(active) ? active.dataset['id'] : undefined;
+    let refocus: HTMLButtonElement | null = null;
     this.list.replaceChildren(
       ...shown.map((e) => {
         const li = document.createElement('li');
-        li.textContent = `${e.t} (${formatRange(e.s, e.e)})`;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset['id'] = String(e.id);
+        b.textContent = `${e.t} (${formatRange(e.s, e.e)})`;
+        b.addEventListener('click', () => this.onSelect(e));
+        if (focusedId === String(e.id)) refocus = b;
+        li.append(b);
         return li;
       }),
     );
+    if (refocus) (refocus as HTMLButtonElement).focus();
   }
 }

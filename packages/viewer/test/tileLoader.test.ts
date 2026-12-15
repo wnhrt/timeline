@@ -16,7 +16,7 @@ function entry(id: number, year: number, endYear?: number): PubEntry {
 }
 
 function manifest(tiles: Manifest['tiles']): Manifest {
-  return { version: 1, generatedAt: '', categories: [], epochs: [], spans: 'spans.x.json', tiles };
+  return { version: 1, generatedAt: '', categories: [], epochs: [], spans: 'spans.x.json', tiles, density: { bins: 1, nowYear: 2026, counts: [0] } };
 }
 
 interface Pending {

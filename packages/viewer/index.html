@@ -8,7 +8,7 @@
   </head>
   <body>
     <header id="top">
-      <canvas id="overview" role="slider" tabindex="0" aria-label="Übersicht" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"></canvas>
+      <canvas id="overview" role="slider" tabindex="0" aria-label="Übersicht" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
       <div id="controls">
         <div id="jump">
           <label for="jump-input">Zeitpunkt</label>
@@ -22,6 +22,9 @@
           />
           <p id="jump-hint" hidden>Unbekanntes Format – z. B. 1980, 500 v. Chr., vor 66 Mio. Jahren</p>
         </div>
+        <select id="epoch-jump" aria-label="Zu einer Epoche springen">
+          <option value="">Epoche …</option>
+        </select>
         <div id="toggles" role="group" aria-label="Kategorien"></div>
       </div>
     </header>

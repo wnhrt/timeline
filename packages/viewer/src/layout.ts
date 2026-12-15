@@ -20,6 +20,8 @@ export interface Placed {
   x2?: number;
   row: number;
   label?: string;
+  /** Beschriftungsfläche [start, end] in px (nur wenn `label`); zählt beim Treffertest mit. */
+  labelBox?: [number, number];
   /** Unschärfe ≥ 4 px breit. */
   fuzzy: boolean;
   /** Breite der Unschärfe in px, auf den sichtbaren Bereich [−8, Breite+8] begrenzt (nur wenn `fuzzy`). */
@@ -159,10 +161,13 @@ export function layoutLane(
     const p = placed[k]!;
     const text = texts.get(p);
     if (!text) continue;
-    const [, be] = labelBox(p, measure(text));
+    const box = labelBox(p, measure(text));
     const next = k + 1 < placed.length && placed[k + 1]!.row === p.row ? occupied(placed[k + 1]!)[0] : Infinity;
     // Innerhalb des Balkens liegt der Text vor dem nächsten Element; sonst muss er davor enden.
-    if (be <= Math.min(w, next - GAP)) p.label = text;
+    if (box[1] <= Math.min(w, next - GAP)) {
+      p.label = text;
+      p.labelBox = box;
+    }
   }
 
   // Überzahl bündeln.
@@ -180,7 +185,10 @@ export function layoutLane(
   return { placed, overflow };
 }
 
-/** Id des Eintrags unter (x, y) oder null. `laneTop` = y der obersten Zeile. */
+/**
+ * Id des Eintrags unter (x, y) oder null. `laneTop` = y der obersten Zeile. Trifft Marker/Balken
+ * (bei mehreren der nächstgelegene) und sonst die gezeichnete Beschriftung.
+ */
 export function hitTest(
   placed: Placed[],
   laneTop: number,
@@ -203,5 +211,11 @@ export function hitTest(
       bestDist = d;
     }
   }
-  return best;
+  if (best !== null) return best;
+  for (let k = 0; k < placed.length; k++) {
+    const p = placed[k]!;
+    if (p.row !== row || !p.labelBox) continue;
+    if (x >= p.labelBox[0] && x <= p.labelBox[1]) return p.id;
+  }
+  return null;
 }

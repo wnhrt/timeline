@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PubEntry, TimePoint } from '@zeitlinie/core';
 import { Camera } from '../src/camera';
-import { MARKER_WIDTH, ROW_HEIGHT, hitTest, layoutLane } from '../src/layout';
+import { MARKER_WIDTH, ROW_HEIGHT, estimateWidth, hitTest, layoutLane } from '../src/layout';
 
 function cam(center: number, span: number, width = 1200): Camera {
   const c = new Camera(width, 2026);
@@ -158,5 +158,27 @@ describe('hitTest', () => {
   it('trifft Balken über ihre Länge', () => {
     const bar = [{ id: 9, x: 10, x2: 300, row: 0, fuzzy: false }];
     expect(hitTest(bar, top, ROW_HEIGHT, 150, top + 3)).toBe(9);
+  });
+  it('trifft die Beschriftung eines Eintrags (Fläche aus layoutLane)', () => {
+    const c = cam(2000.5, 2);
+    const e = entry(5, { year: 2000, month: 3, precision: 'monat' }, 3);
+    const { placed } = layoutLane([e], c, 2);
+    const p = placed[0]!;
+    expect(p.label).toBe('Eintrag 5');
+    const [a, b] = p.labelBox!;
+    expect(a).toBeGreaterThan(p.x + MARKER_WIDTH / 2);
+    expect(b - a).toBeCloseTo(estimateWidth('Eintrag 5'), 6);
+    const y = top + ROW_HEIGHT / 2;
+    expect(hitTest(placed, top, ROW_HEIGHT, (a + b) / 2, y)).toBe(5);
+    expect(hitTest(placed, top, ROW_HEIGHT, b - 1, y)).toBe(5);
+    expect(hitTest(placed, top, ROW_HEIGHT, b + 2, y)).toBeNull();
+  });
+  it('Marker geht vor fremder Beschriftung', () => {
+    const two = [
+      { id: 1, x: 100, row: 0, fuzzy: false, label: 'lang', labelBox: [108, 200] as [number, number] },
+      { id: 2, x: 150, row: 0, fuzzy: false },
+    ];
+    expect(hitTest(two, top, ROW_HEIGHT, 150, top + 3)).toBe(2);
+    expect(hitTest(two, top, ROW_HEIGHT, 120, top + 3)).toBe(1);
   });
 });

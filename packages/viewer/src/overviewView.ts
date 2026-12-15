@@ -1,21 +1,31 @@
-import { entryRange, tileWidth } from '@zeitlinie/core';
-import type { Manifest, PubEpoch } from '@zeitlinie/core';
+import { entryRange, overviewTime } from '@zeitlinie/core';
+import type { Density, Manifest, PubEpoch } from '@zeitlinie/core';
 import type { Camera } from './camera';
 import { overviewX } from './overview';
 
-const DENSITY_LEVEL = 6;
 const LAYER_ROW: Record<PubEpoch['layer'], number> = { kosmisch: 0, geologisch: 1, menschheit: 2 };
 
-/** Einträge je Pixelspalte aus den Kachel-Zählungen einer mittleren Stufe. */
-export function densityBins(manifest: Manifest, width: number, nowYear: number): Float32Array {
-  const bins = new Float32Array(Math.max(1, Math.ceil(width)));
-  const w = tileWidth(DENSITY_LEVEL);
-  for (const [index, count] of manifest.tiles[String(DENSITY_LEVEL)] ?? []) {
-    const x = Math.floor(overviewX((index + 0.5) * w, width, nowYear));
-    const k = Math.min(bins.length - 1, Math.max(0, x));
-    bins[k] = (bins[k] ?? 0) + count;
+export interface DensityBar {
+  x0: number;
+  x1: number;
+  count: number;
+}
+
+/**
+ * Balken der Dichte aus dem Manifest: je nicht leerem Abschnitt dessen Zeitbereich (mit dem
+ * `nowYear` der Veröffentlichung) auf die aktuelle Leiste abgebildet.
+ */
+export function densityBars(density: Density | undefined, width: number, nowYear: number): DensityBar[] {
+  if (!density || !(width > 0) || !(density.bins > 0)) return [];
+  const out: DensityBar[] = [];
+  for (let k = 0; k < density.bins; k++) {
+    const count = density.counts[k] ?? 0;
+    if (!(count > 0)) continue;
+    const x0 = overviewX(overviewTime(k / density.bins, density.nowYear), width, nowYear);
+    const x1 = overviewX(overviewTime((k + 1) / density.bins, density.nowYear), width, nowYear);
+    out.push({ x0, x1, count });
   }
-  return bins;
+  return out;
 }
 
 export function drawOverview(
@@ -23,7 +33,7 @@ export function drawOverview(
   w: number,
   h: number,
   manifest: Manifest,
-  bins: Float32Array,
+  bars: DensityBar[],
   cam: Camera,
   nowYear: number,
 ): void {
@@ -39,15 +49,13 @@ export function drawOverview(
   }
   ctx.globalAlpha = 1;
   let max = 0;
-  for (const b of bins) max = Math.max(max, b);
+  for (const b of bars) max = Math.max(max, b.count);
   if (max > 0) {
     ctx.fillStyle = '#444';
     ctx.globalAlpha = 0.7;
-    for (let x = 0; x < bins.length; x++) {
-      const v = bins[x] ?? 0;
-      if (v <= 0) continue;
-      const bh = Math.max(2, (Math.log1p(v) / Math.log1p(max)) * (h - 4));
-      ctx.fillRect(x, h - bh, 1, bh);
+    for (const b of bars) {
+      const bh = Math.max(2, (Math.log1p(b.count) / Math.log1p(max)) * (h - 4));
+      ctx.fillRect(Math.min(b.x0, w - 1), h - bh, Math.max(1, b.x1 - b.x0), bh);
     }
     ctx.globalAlpha = 1;
   }

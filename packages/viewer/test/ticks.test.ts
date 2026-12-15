@@ -119,4 +119,53 @@ describe('ticks', () => {
     expect(new Set(t.map((k) => k.label)).size).toBe(t.length);
     expect([...ts].sort((a, b) => a - b)).toEqual(ts);
   });
+
+  it('Tiefe Zeit: runde „vor X Jahren“ bei Spannen 2e4, 2e5, 2e6', () => {
+    for (const [center, span] of [
+      [-30000, 2e4],
+      [-300000, 2e5],
+      [-3e6, 2e6],
+      [-30000, 2e4 * 1.37],
+      [-123456, 2e5 * 0.77],
+    ] as [number, number][]) {
+      const c = cam(center, span);
+      const t = ticks(c);
+      const deep = t.filter((k) => k.t < -9999);
+      expect(deep.length).toBeGreaterThanOrEqual(2);
+      const steps = deep.slice(1).map((k, i) => k.t - deep[i]!.t);
+      const step = Math.min(...steps);
+      for (const k of deep) {
+        const ago = 2000 - k.t;
+        expect(ago % step).toBe(0);
+        // Beschriftung ohne „krumme“ Ziffern: nach den führenden Stellen nur Nullen.
+        const digits = k.label.replace(/^vor /, '').replace(/ (Mio\. )?Jahren$/, '').replace(/[.,]/g, '');
+        expect(k.label).toMatch(/^vor /);
+        expect(digits.replace(/0+$/, '').length).toBeLessThanOrEqual(3);
+      }
+      if (span <= 3e4) expect(deep.map((k) => k.label)).toContain('vor 30.000 Jahren');
+    }
+  });
+
+  it('Jahr 1 als beschrifteter Hauptstrich um das Jahr 0 (Spannen 20 und 10.000)', () => {
+    for (const span of [20, 10000]) {
+      const t = ticks(cam(0, span));
+      const one = t.find((k) => k.t === 1);
+      expect(one?.label).toBe('1');
+      expect(one?.major).toBe(true);
+      expect(new Set(t.map((k) => k.label)).size).toBe(t.length);
+      const ts = t.map((k) => k.t);
+      expect([...ts].sort((a, b) => a - b)).toEqual(ts);
+    }
+    // Auch bei großen Schritten (tiefe Zeit bis heute) steht „1“ zwischen tiefer Zeit und Gegenwart.
+    for (const [center, span] of [[-30000, 2e5], [-1e6, 1e7], [-6e9, 2.76e10]] as [number, number][]) {
+      const tk = ticks(cam(center, span));
+      expect(tk.find((k) => k.t === 1)?.label).toBe('1');
+      expect(new Set(tk.map((k) => k.label)).size).toBe(tk.length);
+    }
+    // Ohne Lücke: der Abstand zwischen benachbarten Strichen um das Jahr 0 ist höchstens ein Schritt.
+    const t = ticks(cam(0, 10000));
+    const i = t.findIndex((k) => k.t === 1);
+    const step = t[i + 1]!.t - t[i]!.t + 1;
+    expect(t[i]!.t - t[i - 1]!.t).toBeLessThanOrEqual(step);
+  });
 });

@@ -4,9 +4,9 @@ export interface ViewState {
   hidden: string[];
 }
 
-/** Bis zu 10 signifikante Stellen, ohne überflüssige Nullen. */
+/** Kürzeste Darstellung, die beim Einlesen exakt dieselbe Zahl ergibt (auch tiefe Zeit auf Tagesebene). */
 function num(n: number): string {
-  return String(Number(n.toPrecision(10)));
+  return String(n);
 }
 
 export function encodeState(s: ViewState): string {

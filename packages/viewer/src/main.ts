@@ -1,14 +1,17 @@
 import './style.css';
-import { axisCenter, entryRange, formatTimePoint, parseTimeInput, unitOf } from '@zeitlinie/core';
-import type { Manifest, PubEntry } from '@zeitlinie/core';
+import { axisCenter, entryRange, overviewFraction, parseTimeInput, unitOf } from '@zeitlinie/core';
+import type { Manifest, PubEntry, PubEpoch } from '@zeitlinie/core';
 import { Camera } from './camera';
 import { DetailPanel, ListView } from './details';
 import { attachInput } from './input';
 import { hitTest, ROW_HEIGHT } from './layout';
-import { overviewT, overviewX } from './overview';
-import { densityBins, drawOverview } from './overviewView';
+import { HttpError, ManifestWatcher, retryWithBackoff } from './manifestWatch';
+import { epochView, formatCenter, fractionalYear } from './nav';
+import { overviewSpan, overviewT, overviewX } from './overview';
+import { densityBars, drawOverview } from './overviewView';
+import type { DensityBar } from './overviewView';
 import { draw } from './renderer';
-import type { DrawnLane } from './renderer';
+import type { DrawnEpoch, DrawnLane } from './renderer';
 import type { Tick } from './ticks';
 import { TileLoader } from './tileLoader';
 import { decodeState, encodeState } from './urlState';
@@ -16,8 +19,13 @@ import { decodeState, encodeState } from './urlState';
 interface Debug {
   cam: Camera;
   lastDrawMs: number[];
+  /** Gegenwart als Dezimaljahr (Linie „heute“). */
+  nowYear: number;
   lanes(): DrawnLane[];
   ticks(): Tick[];
+  epochs(): DrawnEpoch[];
+  /** `generatedAt` des aktuell verwendeten Manifests. */
+  manifestGeneratedAt(): string;
   jump(text: string): boolean;
   /** Fordert ein Neuzeichnen im nächsten Frame an (z. B. nach direkter Änderung von `cam`). */
   requestDraw(): void;
@@ -26,6 +34,12 @@ interface Debug {
 const HASH_DELAY_MS = 300;
 const KEEP_DRAW_TIMES = 500;
 const BADGE_HIT_PX = 20;
+const SPANS_RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
+const LAYER_LABEL: Record<PubEpoch['layer'], string> = {
+  kosmisch: 'Kosmisch',
+  geologisch: 'Erdgeschichte',
+  menschheit: 'Menschheit',
+};
 
 function byId<T extends HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -40,13 +54,26 @@ function dataBaseFromQuery(): string {
 
 async function main(): Promise<void> {
   const dataBase = dataBaseFromQuery();
+  let watcher: ManifestWatcher | null = null;
   const fetchJson = async (path: string): Promise<unknown> => {
     const r = await fetch(`${dataBase}${path}`);
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    if (!r.ok) {
+      // Fehlt eine Datei, wurde vermutlich neu veröffentlicht: Manifest prüfen.
+      if (r.status === 404) watcher?.notFound();
+      throw new HttpError(path, r.status);
+    }
     return r.json();
   };
+  const fetchManifest = async (): Promise<Manifest> => {
+    const r = await fetch(`${dataBase}manifest.json`, { cache: 'no-store' });
+    if (!r.ok) throw new HttpError('manifest.json', r.status);
+    return (await r.json()) as Manifest;
+  };
 
-  const nowYear = new Date().getFullYear();
+  // Aktuelles Datum nur für „heute“ (Tagesmitte als Dezimaljahr) und die Kameragrenzen.
+  const today = new Date();
+  const nowYear = today.getFullYear();
+  const nowFrac = fractionalYear(nowYear, today.getMonth() + 1, today.getDate());
   const canvas = byId<HTMLCanvasElement>('main-canvas');
   const overview = byId<HTMLCanvasElement>('overview');
   const ctx = canvas.getContext('2d')!;
@@ -58,29 +85,27 @@ async function main(): Promise<void> {
   cam.setView(initial.center ?? 1950, initial.span ?? 200);
   for (const id of initial.hidden ?? []) hidden.add(id);
 
-  const manifestRes = await fetch(`${dataBase}manifest.json`, { cache: 'no-store' });
-  if (!manifestRes.ok) throw new Error(`manifest: ${manifestRes.status}`);
-  const manifest = (await manifestRes.json()) as Manifest;
+  let manifest = await fetchManifest();
   let spans: PubEntry[] = [];
-  try {
-    spans = (await fetchJson(manifest.spans)) as PubEntry[];
-  } catch {
-    // lange Zeiträume fehlen, Kacheln funktionieren trotzdem
-  }
-  const loader = new TileLoader(manifest, fetchJson);
+  let loader = new TileLoader(manifest, fetchJson);
   const detail = new DetailPanel(byId('detail'), fetchJson, dataBase);
-  const list = new ListView(byId<HTMLDetailsElement>('list-view'), byId('list'), byId('list-note'));
-  const cats = [...manifest.categories].sort((a, b) => a.lane - b.lane);
+  const list = new ListView(byId<HTMLDetailsElement>('list-view'), byId('list'), byId('list-note'), (e) => {
+    void detail.show(e);
+  });
+  let cats = [...manifest.categories].sort((a, b) => a.lane - b.lane);
 
   // ---- Zeichnen (nur bei Änderung, über requestAnimationFrame) ----
   let dirty = true;
   let queued = false;
   let lastLanes: DrawnLane[] = [];
   let lastTicks: Tick[] = [];
+  let lastEpochs: DrawnEpoch[] = [];
   let byIdMap = new Map<number, PubEntry>();
-  let bins = densityBins(manifest, 1, nowYear);
+  let bars: DensityBar[] = [];
   let ovW = 0;
   let ovH = 0;
+  let ariaNow = '';
+  let ariaText = '';
   const drawMs: number[] = [];
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -93,11 +118,24 @@ async function main(): Promise<void> {
     const entries = loader.visible(cam);
     byIdMap = new Map();
     for (const e of [...spans, ...entries]) byIdMap.set(e.id, e);
-    const drawn = draw(ctx, { cam, categories: manifest.categories, hidden, epochs: manifest.epochs, entries, spans, nowYear, height: canvas.clientHeight });
+    const drawn = draw(ctx, {
+      cam,
+      categories: manifest.categories,
+      hidden,
+      epochs: manifest.epochs,
+      entries,
+      spans,
+      nowYear: nowFrac,
+      height: canvas.clientHeight,
+    });
     lastLanes = drawn.lanes;
     lastTicks = drawn.ticks;
-    overview.setAttribute('aria-valuetext', formatTimePoint({ year: Math.round(cam.center), precision: 'jahr' }));
-    drawOverview(octx, ovW, ovH, manifest, bins, cam, nowYear);
+    lastEpochs = drawn.epochs;
+    const vNow = String(Math.round(overviewFraction(cam.center, nowYear) * 1000) / 10);
+    const vText = formatCenter(cam.center, cam.span);
+    if (vNow !== ariaNow) overview.setAttribute('aria-valuenow', (ariaNow = vNow));
+    if (vText !== ariaText) overview.setAttribute('aria-valuetext', (ariaText = vText));
+    drawOverview(octx, ovW, ovH, manifest, bars, cam, nowYear);
     list.request(() => {
       const lo = cam.center - cam.span / 2;
       const hi = cam.center + cam.span / 2;
@@ -127,6 +165,22 @@ async function main(): Promise<void> {
   };
   loader.onChange(markDirty);
 
+  // Lange Zeiträume: mit wachsenden Wartezeiten wiederholen; ein neues Manifest bricht ab.
+  let spansToken = 0;
+  const loadSpans = (m: Manifest): void => {
+    const mine = ++spansToken;
+    void retryWithBackoff(
+      () => fetchJson(m.spans),
+      SPANS_RETRY_MS,
+      () => mine !== spansToken,
+    ).then((data) => {
+      if (mine !== spansToken || !Array.isArray(data)) return;
+      spans = data as PubEntry[];
+      markDirty();
+    });
+  };
+  loadSpans(manifest);
+
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
@@ -143,7 +197,7 @@ async function main(): Promise<void> {
       overview.width = Math.round(ovW * dpr);
       overview.height = Math.round(ovH * dpr);
       octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      bins = densityBins(manifest, ovW, nowYear);
+      bars = densityBars(manifest.density, ovW, nowYear);
     }
     markDirty();
   };
@@ -196,10 +250,11 @@ async function main(): Promise<void> {
     },
   });
 
-  // Übersichtsleiste: Klick und Ziehen springen.
+  // Übersichtsleiste: Klick und Ziehen springen; die Spanne passt sich dem Abstand zur Gegenwart an.
   const overviewJump = (e: PointerEvent): void => {
     const r = overview.getBoundingClientRect();
-    cam.setView(overviewT(e.clientX - r.left, r.width, nowYear), cam.span);
+    const t = overviewT(e.clientX - r.left, r.width, nowYear);
+    cam.setView(t, overviewSpan(t, nowYear));
     viewChanged();
   };
   overview.addEventListener('pointerdown', (e) => {
@@ -240,43 +295,106 @@ async function main(): Promise<void> {
     if (e.key === 'Enter') jump(input.value);
   });
 
+  // Epochen als Sprungmarken.
+  const epochSelect = byId<HTMLSelectElement>('epoch-jump');
+  let epochList: PubEpoch[] = [];
+  const buildEpochs = (): void => {
+    epochList = [...manifest.epochs].sort((a, b) => entryRange(a.s, a.e)[0] - entryRange(b.s, b.e)[0]);
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Epoche …';
+    const groups: HTMLOptGroupElement[] = [];
+    for (const layer of ['kosmisch', 'geologisch', 'menschheit'] as const) {
+      const g = document.createElement('optgroup');
+      g.label = LAYER_LABEL[layer];
+      epochList.forEach((ep, i) => {
+        if (ep.layer !== layer) return;
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = ep.name;
+        g.append(o);
+      });
+      if (g.children.length > 0) groups.push(g);
+    }
+    epochSelect.replaceChildren(placeholder, ...groups);
+  };
+  epochSelect.addEventListener('change', () => {
+    const ep = epochList[Number(epochSelect.value)];
+    if (epochSelect.value !== '' && ep) {
+      const v = epochView(ep);
+      cam.setView(v.center, v.span);
+      viewChanged();
+    }
+    epochSelect.value = '';
+  });
+  buildEpochs();
+
   // Kategorie-Schalter.
   const toggles = byId('toggles');
-  for (const c of cats) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    const sw = document.createElement('span');
-    sw.className = 'swatch';
-    sw.style.background = c.color;
-    b.append(sw, document.createTextNode(c.name));
-    const sync = (): void => b.setAttribute('aria-pressed', String(!hidden.has(c.id)));
-    sync();
-    b.addEventListener('click', () => {
-      if (hidden.has(c.id)) hidden.delete(c.id);
-      else hidden.add(c.id);
-      sync();
-      viewChanged();
+  const syncToggles = (): void => {
+    toggles.querySelectorAll('button').forEach((b, i) => {
+      const c = cats[i];
+      if (c) b.setAttribute('aria-pressed', String(!hidden.has(c.id)));
     });
-    toggles.append(b);
-  }
+  };
+  const buildToggles = (): void => {
+    toggles.replaceChildren(
+      ...cats.map((c) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const sw = document.createElement('span');
+        sw.className = 'swatch';
+        sw.style.background = c.color;
+        b.append(sw, document.createTextNode(c.name));
+        b.addEventListener('click', () => {
+          if (hidden.has(c.id)) hidden.delete(c.id);
+          else hidden.add(c.id);
+          syncToggles();
+          viewChanged();
+        });
+        return b;
+      }),
+    );
+    syncToggles();
+  };
+  buildToggles();
 
   window.addEventListener('hashchange', () => {
     const s = decodeState(location.hash);
     cam.setView(s.center ?? cam.center, s.span ?? cam.span);
     hidden.clear();
     for (const id of s.hidden ?? []) hidden.add(id);
-    toggles.querySelectorAll('button').forEach((b, i) => {
-      const c = cats[i];
-      if (c) b.setAttribute('aria-pressed', String(!hidden.has(c.id)));
-    });
+    syncToggles();
     markDirty();
+  });
+
+  // Neues Manifest (neu veröffentlicht): Kacheln, Zeiträume, Kategorien, Epochen und Dichte
+  // neu aufbauen; Kamera und ausgeblendete Kategorien bleiben.
+  const applyManifest = (m: Manifest): void => {
+    manifest = m;
+    loader.dispose();
+    loader = new TileLoader(m, fetchJson);
+    loader.onChange(markDirty);
+    loadSpans(m);
+    cats = [...m.categories].sort((a, b) => a.lane - b.lane);
+    buildToggles();
+    buildEpochs();
+    if (ovW > 0) bars = densityBars(m.density, ovW, nowYear);
+    markDirty();
+  };
+  watcher = new ManifestWatcher(manifest, fetchManifest, applyManifest);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') watcher?.becameVisible();
   });
 
   const dbg: Debug = {
     cam,
     lastDrawMs: drawMs,
+    nowYear: nowFrac,
     lanes: () => lastLanes,
     ticks: () => lastTicks,
+    epochs: () => lastEpochs,
+    manifestGeneratedAt: () => manifest.generatedAt,
     jump,
     requestDraw: markDirty,
   };

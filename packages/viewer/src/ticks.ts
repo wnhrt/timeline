@@ -81,10 +81,17 @@ function yearTicks(step: Extract<Step, { kind: 'year' }>, left: number, right: n
     if (t < left || t > right || t < CALENDAR_FROM) continue;
     found.push({ t, k, label: calendarLabel(t) });
   }
-  // Tiefe Zeit: Vielfache des Schritts; nicht direkt neben der Kalendergrenze.
+  // Jahr 1 („1“) schließt die Lücke um das Jahr 0 zwischen der v.-Chr.- und der n.-Chr.-Teilung
+  // (bzw. zwischen tiefer Zeit und Gegenwart); bei Schritt 1 liegt es schon im Raster. Hauptstrich.
+  if (s >= 2 && left <= 1 && right >= 1 && found.length < MAX_TICKS) {
+    found.push({ t: 1, k: 0, label: calendarLabel(1) });
+  }
+  // Tiefe Zeit: runde „vor X Jahren“, also t = B2K − k·Schritt; nicht direkt neben der Kalendergrenze.
   const deepHi = Math.min(right, CALENDAR_FROM - s / 2);
-  for (let k = Math.ceil(left / s); k * s <= deepHi && found.length < MAX_TICKS; k++) {
-    const t = k * s + 0;
+  const kLo = Math.max(1, Math.ceil((B2K - deepHi) / s));
+  const kHi = Math.floor((B2K - left) / s);
+  for (let k = kHi; k >= kLo && found.length < MAX_TICKS; k--) {
+    const t = B2K - k * s;
     found.push({ t, k, label: label(t, s, () => calendarLabel(t)) });
   }
   found.sort((a, b) => a.t - b.t);
@@ -94,8 +101,9 @@ function yearTicks(step: Extract<Step, { kind: 'year' }>, left: number, right: n
 /**
  * Achsenteilung für die sichtbare Spanne. Schrittweite: 1 Tag, 7 Tage, 1 Monat, 3 Monate,
  * dann {1,2,5} × 10^k Jahre – die kleinste mit Abstand ≥ 90 px. Tickpositionen:
- * Jahre n. Chr. und in der tiefen Zeit Vielfache des Schritts; Jahre v. Chr. so, dass das
- * angezeigte Jahr ein Vielfaches ist; Monate/Tage wie core `axisRange` (Monats-/Tagesanfänge,
+ * Jahre n. Chr. Vielfache des Schritts, dazu Jahr 1 (ab Schritt 2); Jahre v. Chr. so, dass
+ * das angezeigte Jahr ein Vielfaches ist; tiefe Zeit so, dass „vor X Jahren“ (Bezug 2000) ein
+ * Vielfaches ist; Monate/Tage wie core `axisRange` (Monats-/Tagesanfänge,
  * 7-Tage-Schritt jeder 7. Tag einer fortlaufenden Zählung).
  * `major`: Jahre – jeder 5. Schritt (bei Mantisse 5 jeder 2.), Monate – Januar,
  * 1-Tage-Schritt – Monatserster, 7-Tage-Schritt – jeder 4. Schritt. Höchstens 200 Ticks;

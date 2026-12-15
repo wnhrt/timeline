@@ -13,6 +13,19 @@ describe('urlState', () => {
     }
   });
 
+  it('Rundlauf exakt: tiefe Zeit auf Tagesebene und krumme Werte', () => {
+    for (const s of [
+      { center: 2000 - 66e6 + 0.123456789012, span: 7 / 365.25, hidden: [] },
+      { center: -13799998000.000977, span: 0.0191649555099247, hidden: [] },
+      { center: 1980.4567123456789, span: 1 / 3, hidden: [] },
+      { center: 1e-7, span: 3e-7, hidden: [] },
+    ]) {
+      const d = decodeState(encodeState(s));
+      expect(d.center).toBe(s.center);
+      expect(d.span).toBe(s.span);
+    }
+  });
+
   it('lässt x ohne ausgeblendete Kategorien weg', () => {
     expect(encodeState({ center: 1980, span: 50, hidden: [] })).toBe('#t=1980&s=50');
     expect(encodeState({ center: 1980, span: 50, hidden: ['a', 'b'] })).toBe('#t=1980&s=50&x=a,b');
