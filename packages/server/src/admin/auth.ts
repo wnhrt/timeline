@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import * as oidc from 'openid-client';
@@ -6,6 +7,9 @@ import type { AdminConfig, Allowed } from './config';
 import { createSessionStore, SESSION_TTL_MS, type Session, type SessionStore } from './sessions';
 
 export const SESSION_COOKIE = 'zl_session';
+/** Bindet den Login-Zustand an den Browser, der den Login gestartet hat (Schutz vor Login-CSRF). */
+const LOGIN_COOKIE = 'zl_login';
+const LOGIN_COOKIE_PATH = '/admin/auth';
 const LOGIN_STATE_TTL_MS = 10 * 60 * 1000;
 const SCOPE = 'openid email profile';
 const DEFAULT_RETURN = '/admin/';
@@ -36,6 +40,13 @@ function describeError(err: unknown): string {
   if (typeof e.error === 'string') parts.push(e.error);
   parts.push(e.message);
   return parts.join(': ');
+}
+
+/** Vergleich in konstanter Zeit, über die Hashes (gleich lang, unabhängig von der Eingabe). */
+function sameValue(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
 }
 
 /** Rücksprungziel nach dem Login: nur Pfade unter /admin/, sonst /admin/. */
@@ -148,6 +159,13 @@ export async function authRoutes(
     const t = now();
     purgeStates.run(iso(t));
     insertState.run(state, codeVerifier, nonce, safeReturn(c.req.query('return')), iso(t + LOGIN_STATE_TTL_MS));
+    setCookie(c, LOGIN_COOKIE, state, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: LOGIN_COOKIE_PATH,
+      secure: cfg.secureCookie,
+      maxAge: LOGIN_STATE_TTL_MS / 1000,
+    });
     const url = oidc.buildAuthorizationUrl(config, {
       redirect_uri: cfg.oidc.redirectUrl,
       scope: SCOPE,
@@ -161,7 +179,15 @@ export async function authRoutes(
 
   app.get('/admin/auth/callback', async (c) => {
     const state = c.req.query('state');
-    if (!state) return invalid(c);
+    // Nur der Browser, der den Login gestartet hat, darf ihn abschließen; sonst bleibt der Zustand unberührt.
+    const bound = getCookie(c, LOGIN_COOKIE);
+    if (!state || !bound || !sameValue(bound, state)) return invalid(c);
+    deleteCookie(c, LOGIN_COOKIE, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: LOGIN_COOKIE_PATH,
+      secure: cfg.secureCookie,
+    });
     // Einmalig: der Zustand wird beim ersten Callback verbraucht, egal wie er ausgeht.
     const row = takeState.get(state) as LoginStateRow | undefined;
     if (!row || row.expires_at <= iso(now())) return invalid(c);

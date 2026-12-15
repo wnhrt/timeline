@@ -65,29 +65,37 @@ async function setup(over: Partial<AdminConfig> = {}, issuer?: string) {
   return { db, app, store, advance: (ms: number) => { t += ms; } };
 }
 
-/** GET /admin/login → URL beim Anbieter. */
-async function startLogin(app: Hono<AuthEnv>, ret?: string): Promise<URL> {
+interface Started { url: URL; loginCookie: string; setCookie: string }
+interface Authorized { cb: URL; loginCookie: string }
+
+/** GET /admin/login → URL beim Anbieter, dazu das Cookie, das den Login-Zustand an den Browser bindet. */
+async function startLogin(app: Hono<AuthEnv>, ret?: string): Promise<Started> {
   const q = ret === undefined ? '' : `?return=${encodeURIComponent(ret)}`;
   const res = await app.request(`/admin/login${q}`);
   expect(res.status).toBe(302);
-  return new URL(res.headers.get('location')!);
+  const setCookie = res.headers.get('set-cookie') ?? '';
+  const loginCookie = /(?:^|,\s*)zl_login=([^;]*)/.exec(setCookie)?.[1];
+  expect(loginCookie).toBeTruthy();
+  return { url: new URL(res.headers.get('location')!), loginCookie: loginCookie!, setCookie };
 }
 
 /** Anbieter genehmigt sofort → Callback-URL beim Server. */
-async function authorize(authUrl: URL): Promise<URL> {
-  const res = await fetch(authUrl, { redirect: 'manual' });
+async function authorize(start: Started): Promise<Authorized> {
+  const res = await fetch(start.url, { redirect: 'manual' });
   expect(res.status).toBe(302);
-  return new URL(res.headers.get('location')!);
+  return { cb: new URL(res.headers.get('location')!), loginCookie: start.loginCookie };
 }
 
-function callback(app: Hono<AuthEnv>, cb: URL) {
-  return app.request(cb.pathname + cb.search);
+/** Callback wie ein Browser, der das zl_login-Cookie mitschickt (null = ohne Cookie). */
+function callback(app: Hono<AuthEnv>, a: Authorized, loginCookie: string | null = a.loginCookie) {
+  const init: RequestInit = loginCookie === null ? {} : { headers: { cookie: `zl_login=${loginCookie}` } };
+  return app.request(a.cb.pathname + a.cb.search, init);
 }
 
 async function login(app: Hono<AuthEnv>, ret?: string) {
-  const cb = await authorize(await startLogin(app, ret));
-  const res = await callback(app, cb);
-  return { res, cb, cookie: sessionCookie(res) };
+  const a = await authorize(await startLogin(app, ret));
+  const res = await callback(app, a);
+  return { res, a, cookie: sessionCookie(res) };
 }
 
 function sessionCookie(res: Response): string | undefined {
@@ -101,7 +109,7 @@ function withCookie(value: string, init: RequestInit = {}): RequestInit {
 describe('GET /admin/login', () => {
   it('leitet mit PKCE (S256), state, nonce und Scope zum Anbieter weiter', async () => {
     const { app } = await setup();
-    const u = await startLogin(app, '/admin/x');
+    const { url: u } = await startLogin(app, '/admin/x');
     expect(u.origin + u.pathname).toBe(`${mock.issuer}/authorize`);
     const p = u.searchParams;
     expect(p.get('response_type')).toBe('code');
@@ -167,7 +175,7 @@ describe('GET /admin/auth/callback', () => {
     const { app, db } = await setup();
     const { res } = await login(app, '/admin/x');
     expect(res.status).toBe(403);
-    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(sessionCookie(res)).toBeUndefined();
     const html = await res.text();
     expect(html).toContain('<meta charset="utf-8">');
     expect(html).toContain('Kein Zugriff');
@@ -189,15 +197,15 @@ describe('GET /admin/auth/callback', () => {
   it('nimmt denselben state nur einmal an', async () => {
     user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
     const { app } = await setup();
-    const { res, cb } = await login(app);
+    const { res, a } = await login(app);
     expect(res.status).toBe(302);
     const warn = vi.spyOn(console, 'warn');
-    const again = await callback(app, cb);
+    const again = await callback(app, a);
     // Abgewiesen, bevor der Anbieter gefragt wird: kein Fehler im Log.
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
     expect(again.status).toBe(400);
-    expect(again.headers.get('set-cookie')).toBeNull();
+    expect(sessionCookie(again)).toBeUndefined();
     expect(await again.text()).toContain('Anmeldung abgelaufen oder ungültig – bitte erneut anmelden');
   });
 
@@ -213,9 +221,9 @@ describe('GET /admin/auth/callback', () => {
   it('lehnt einen Login-Zustand ab, der älter als 10 Minuten ist', async () => {
     user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
     const { app, advance } = await setup();
-    const cb = await authorize(await startLogin(app));
+    const a = await authorize(await startLogin(app));
     advance(10 * 60 * 1000 + 1000);
-    const res = await callback(app, cb);
+    const res = await callback(app, a);
     expect(res.status).toBe(400);
     expect(await res.text()).toContain('Anmeldung abgelaufen oder ungültig');
   });
@@ -225,10 +233,10 @@ describe('GET /admin/auth/callback', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { app, db } = await setup();
-      const cb = await authorize(await startLogin(app));
-      const code = cb.searchParams.get('code')!;
-      cb.searchParams.set('code', 'verfaelscht');
-      const res = await callback(app, cb);
+      const a = await authorize(await startLogin(app));
+      const code = a.cb.searchParams.get('code')!;
+      a.cb.searchParams.set('code', 'verfaelscht');
+      const res = await callback(app, a);
       expect(res.status).toBe(400);
       expect(await res.text()).toContain('Anmeldung abgelaufen oder ungültig');
       expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
@@ -240,6 +248,62 @@ describe('GET /admin/auth/callback', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it('setzt beim Login ein kurzlebiges Cookie, das den state an den Browser bindet', async () => {
+    const { app } = await setup({ secureCookie: true });
+    const { url, loginCookie, setCookie } = await startLogin(app);
+    expect(loginCookie).toBe(url.searchParams.get('state'));
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Lax');
+    expect(setCookie).toContain('Path=/admin/auth');
+    expect(setCookie).toContain('Max-Age=600');
+    expect(setCookie).toContain('Secure');
+  });
+
+  it('lehnt einen Callback ohne zl_login-Cookie ab und verbraucht den Zustand nicht', async () => {
+    user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
+    const { app, db } = await setup();
+    const warn = vi.spyOn(console, 'warn');
+    // Angreifer startet den Login, gibt die Callback-URL an das Opfer weiter.
+    const a = await authorize(await startLogin(app));
+    const res = await callback(app, a, null);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await res.text()).toContain('Anmeldung abgelaufen oder ungültig – bitte erneut anmelden');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM login_states').get()).toEqual({ n: 1 });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('lehnt einen Callback ab, dessen zl_login-Cookie einen anderen gültigen state nennt', async () => {
+    user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
+    const { app, db } = await setup();
+    const victim = await startLogin(app);
+    const attacker = await authorize(await startLogin(app));
+    const res = await callback(app, attacker, victim.loginCookie);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await res.text()).toContain('Anmeldung abgelaufen oder ungültig – bitte erneut anmelden');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+    const states = (db.prepare('SELECT state FROM login_states').all() as { state: string }[]).map((r) => r.state);
+    expect(states).toContain(victim.loginCookie);
+    expect(states).toContain(attacker.cb.searchParams.get('state'));
+
+    // Der Login des Opfers funktioniert danach weiterhin.
+    const own = await callback(app, await authorize(victim));
+    expect(own.status).toBe(302);
+    expect(sessionCookie(own)).toBeDefined();
+  });
+
+  it('löscht das zl_login-Cookie nach dem Callback', async () => {
+    user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
+    const { app } = await setup();
+    const { res } = await login(app);
+    const sc = res.headers.get('set-cookie')!;
+    expect(sc).toMatch(/zl_login=;/);
+    expect(sc).toMatch(/zl_login=; Max-Age=0; Path=\/admin\/auth/);
   });
 
   it('springt nie auf fremde Ziele zurück', async () => {
