@@ -1,0 +1,13 @@
+{
+  "name": "@zeitlinie/viewer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@zeitlinie/core": "*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "vite": "^7.0.0"
+  }
+}
