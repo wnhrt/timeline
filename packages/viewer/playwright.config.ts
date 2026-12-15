@@ -15,7 +15,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'viewer', testIgnore: /perf\.spec\.ts$/ },
-    // Leistungsprüfung: eigene Daten (out/perf/data), nur vor perf.spec.ts erzeugt. Läuft allein
+    // E2E-Daten: out/public/e2e/data (`?data=e2e`). Leistungsprüfung: eigene Daten (out/public/perf/data), nur vor perf.spec.ts erzeugt. Läuft allein
     // (ein Worker, nach dem viewer-Projekt), damit parallele Tests die Zeitmessung nicht stören.
     // Schnelle Normalprüfung ohne Leistungsteil: `npx playwright test --project viewer`.
     { name: 'perf-setup', testMatch: /perf-setup\.ts$/ },

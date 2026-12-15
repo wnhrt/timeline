@@ -5,7 +5,8 @@ import { fromCwd } from './paths';
 
 const [dbArg, outArg] = process.argv.slice(2);
 if (!dbArg || !outArg) {
-  console.error('Aufruf: publish <db> <outDir>');
+  console.error('Aufruf: publish <db> <outDir>   (z. B. out/db/dev.db out/public/data)');
+  console.error('Nur out/public/ wird ausgeliefert; Datenbanken gehören nach out/db/.');
   process.exit(1);
 }
 const dbPath = fromCwd(dbArg);

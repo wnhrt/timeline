@@ -13,7 +13,7 @@ export interface SeedFile {
 
 const [dbArg, seedArg] = process.argv.slice(2);
 if (!dbArg || !seedArg) {
-  console.error('Aufruf: seed <db> <seed.json>');
+  console.error('Aufruf: seed <db> <seed.json>   (z. B. out/db/dev.db packages/server/fixtures/dev-seed.json)');
   process.exit(1);
 }
 const dbPath = fromCwd(dbArg);

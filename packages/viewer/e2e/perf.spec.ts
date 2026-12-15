@@ -68,6 +68,8 @@ interface DriveResult {
   perStep: number[];
   /** Schritte mit gefüllten Spuren (siehe `pointIds`). */
   filled: number;
+  /** Schritte, in denen lange Zeiträume (Balken) platziert wurden. */
+  withBars: number;
 }
 
 /** Fährt die Schritte ab; je Schritt ein Frame (plus `extraFrames`). */
@@ -80,6 +82,7 @@ function drive(page: Page, steps: [number, number][], extraFrames: number): Prom
       const times: number[] = [];
       const perStep: number[] = [];
       let filled = 0;
+      let withBars = 0;
       for (const [c, s] of steps) {
         z.lastDrawMs.length = 0;
         z.cam.setView(c, s);
@@ -90,8 +93,9 @@ function drive(page: Page, steps: [number, number][], extraFrames: number): Prom
         times.push(...drawn);
         perStep.push(drawn.length ? Math.max(...drawn) : -1);
         if (isFilled()) filled++;
+        if (z.lanes().some((l: { placed: { x2?: number }[] }) => l.placed.some((p) => p.x2 !== undefined))) withBars++;
       }
-      return { times, perStep, filled };
+      return { times, perStep, filled, withBars };
     },
     { steps, extraFrames },
   );
@@ -122,9 +126,11 @@ test('Zeichnen: Median < 8 ms, 95. Perzentil < 16 ms bei 1280×800 über 240 Sch
   // schwankt). Die Schwellen bleiben unverändert.
   const runs: { median: number; p95: number; n: number }[] = [];
   for (let run = 1; run <= 2; run++) {
-    const { times, perStep, filled } = await drive(page, steps, 0);
+    const { times, perStep, filled, withBars } = await drive(page, steps, 0);
     expect(perStep.every((t) => t >= 0)).toBe(true); // jeder Schritt hat gezeichnet
     expect(filled).toBe(steps.length);
+    // Lange Zeiträume (synthetisch: 300 × 10–500 Jahre, 100 in der tiefen Zeit) werden mitgemessen.
+    expect(withBars).toBeGreaterThan(steps.length / 2);
     const sorted = [...times].sort((a, b) => a - b);
     const r = { median: quantile(sorted, 0.5), p95: quantile(sorted, 0.95), n: times.length };
     runs.push(r);
@@ -133,6 +139,7 @@ test('Zeichnen: Median < 8 ms, 95. Perzentil < 16 ms bei 1280×800 über 240 Sch
     note(
       `Zeichnen Lauf ${run}`,
       `Median ${r.median.toFixed(2)} ms, p95 ${r.p95.toFixed(2)} ms, n=${r.n}, gefüllt ${filled}/${steps.length}, ` +
+        `mit Balken ${withBars}/${steps.length}, ` +
         `längster Schritt #${worst}: Spanne ${ws.toPrecision(3)}, Mitte ${wc.toFixed(1)}, ${perStep[worst]!.toFixed(2)} ms`,
     );
   }

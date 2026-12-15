@@ -10,13 +10,16 @@ import { publish } from '../../server/src/publish';
 const ROOT = resolve(import.meta.dirname, '../../..');
 
 /**
- * Erzeugt die Leistungsdaten (synthetic --perYear 300 --from 1900 --to 2026 --deep 3000) in einer
- * Wegwerf-Datenbank und veröffentlicht sie nach out/perf/data (Seite mit `?data=perf`).
+ * Erzeugt die Leistungsdaten (synthetic --perYear 300 --from 1900 --to 2026 --deep 3000
+ * --periods 300 --deepPeriods 100) in einer Wegwerf-Datenbank und veröffentlicht sie nach
+ * out/public/perf/data (Seite mit `?data=perf`).
  * Läuft als eigenes Setup-Projekt nur vor perf.spec.ts.
  */
 setup('Leistungsdaten erzeugen und veröffentlichen', () => {
   setup.setTimeout(180_000);
-  const data = generateSynthetic({ perYear: 300, from: 1900, to: 2026, deep: 3000 });
+  const data = generateSynthetic({
+    perYear: 300, from: 1900, to: 2026, deep: 3000, periods: 300, deepPeriods: 100,
+  });
   const dir = mkdtempSync(join(tmpdir(), 'zeitlinie-perf-'));
   const db = openDb(join(dir, 'perf.db'));
   try {
@@ -25,7 +28,7 @@ setup('Leistungsdaten erzeugen und veröffentlichen', () => {
       for (const e of data.epochs) insertEpoch(db, e);
       for (const e of data.entries) insertEntry(db, e);
     })();
-    publish(db, join(ROOT, 'out/perf/data'));
+    publish(db, join(ROOT, 'out/public/perf/data'));
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
