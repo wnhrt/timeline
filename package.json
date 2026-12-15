@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core && tsc --noEmit -p packages/server && tsc --noEmit -p packages/viewer",
     "data:seed": "npm run seed -w @zeitlinie/server -- out/db/dev.db packages/server/fixtures/dev-seed.json",
     "data:publish": "npm run publish -w @zeitlinie/server -- out/db/dev.db out/public/data",
+    "admin:start": "npm run admin -w @zeitlinie/server",
     "dev": "npm exec -w @zeitlinie/viewer -- vite"
   },
   "devDependencies": {
