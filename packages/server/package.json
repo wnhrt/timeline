@@ -19,6 +19,7 @@
     "seed": "tsx src/cli/seed.ts",
     "publish": "tsx src/cli/publish.ts",
     "synthetic": "tsx src/cli/synthetic.ts",
-    "admin": "tsx src/cli/admin.ts"
+    "admin": "tsx src/cli/admin.ts",
+    "admin:dev": "tsx src/cli/adminDev.ts"
   }
 }

@@ -11,6 +11,7 @@
     "data:seed": "npm run seed -w @zeitlinie/server -- out/db/dev.db packages/server/fixtures/dev-seed.json",
     "data:publish": "npm run publish -w @zeitlinie/server -- out/db/dev.db out/public/data",
     "admin:start": "npm run admin -w @zeitlinie/server",
+    "admin:dev": "npm run build -w @zeitlinie/viewer && npm run admin:dev -w @zeitlinie/server",
     "dev": "npm exec -w @zeitlinie/viewer -- vite"
   },
   "devDependencies": {

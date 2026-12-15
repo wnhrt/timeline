@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { BIG_BANG_YEAR } from '@zeitlinie/core';
 import type { Precision, TimePoint } from '@zeitlinie/core';
 import type { CategoryInput, EntryInput } from '../db/repo';
-import type { SeedFile } from './seed';
+import type { SeedFile } from '../db/seedFile';
 import { fromCwd } from './paths';
 
 export interface SyntheticOptions {

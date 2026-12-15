@@ -1,8 +1,7 @@
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { openDb } from '../../server/src/db/open';
-import { insertEntry, insertEpoch, upsertCategory } from '../../server/src/db/repo';
-import type { CategoryInput, EntryInput, EpochInput } from '../../server/src/db/repo';
+import { applySeed, readSeedFile } from '../../server/src/db/seedFile';
 import { publish } from '../../server/src/publish';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
@@ -15,20 +14,12 @@ export const E2E_DB = join(ROOT, 'out/db/e2e.db');
  * unberührt.
  */
 export default function globalSetup(): void {
-  const seed = JSON.parse(readFileSync(join(ROOT, 'packages/server/fixtures/dev-seed.json'), 'utf8')) as {
-    categories: CategoryInput[];
-    epochs: EpochInput[];
-    entries: EntryInput[];
-  };
+  const seed = readSeedFile(join(ROOT, 'packages/server/fixtures/dev-seed.json'));
   mkdirSync(join(ROOT, 'out/db'), { recursive: true });
   for (const suffix of ['', '-wal', '-shm']) rmSync(`${E2E_DB}${suffix}`, { force: true });
   const db = openDb(E2E_DB);
   try {
-    db.transaction(() => {
-      for (const c of seed.categories) upsertCategory(db, c);
-      for (const e of seed.epochs) insertEpoch(db, e);
-      for (const e of seed.entries) insertEntry(db, e);
-    })();
+    applySeed(db, seed);
     publish(db, join(ROOT, 'out/public/e2e/data'));
   } finally {
     db.close();
