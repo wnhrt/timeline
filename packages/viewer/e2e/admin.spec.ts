@@ -61,6 +61,36 @@ async function publishedDetailPath(page: Page, id: number): Promise<string> {
   throw new Error(`Eintrag ${id} nicht veröffentlicht`);
 }
 
+/** Titel der veröffentlichten Einträge aus allen Kacheln (ein Eintrag kann in mehreren Stufen vorkommen). */
+async function publishedTitles(page: Page): Promise<string[]> {
+  const m = (await (await page.request.get('/data/manifest.json')).json()) as Manifest;
+  const titles: string[] = [];
+  for (const [level, list] of Object.entries(m.tiles)) {
+    for (const [index, , hash] of list) {
+      const tile = (await (await page.request.get(`/data/tiles/${level}/${index}.${hash}.json`)).json()) as PubEntry[];
+      titles.push(...tile.map((e) => e.t));
+    }
+  }
+  return titles;
+}
+
+/** Klickt den Marker des Eintrags; Spur und Zeichenfläche werden unmittelbar vor dem Klick neu gelesen. */
+async function clickEntry(page: Page, id: number, title: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const l = (await lanes(page)).find((x) => x.placed.some((p) => p.id === id));
+        const mk = l?.placed.find((p) => p.id === id);
+        const box = await page.locator('#main-canvas').boundingBox();
+        if (!l || !mk || !box) return '';
+        await page.mouse.click(box.x + mk.x, box.y + l.top + mk.row * ROW_HEIGHT + ROW_HEIGHT / 2);
+        return (await page.locator('#detail h2').textContent({ timeout: 1000 }).catch(() => '')) ?? '';
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(title);
+}
+
 async function publishedDetail(page: Page, id: number): Promise<EntryDetail> {
   return (await (await page.request.get(await publishedDetailPath(page, id))).json()) as EntryDetail;
 }
@@ -132,11 +162,7 @@ test('4: bearbeiten, löschen; zweite Leseansicht übernimmt das neue Manifest o
   // Bearbeiten: neuer Titel erscheint in der Spur.
   await page.bringToFront();
   await jump(page, '1987');
-  const l = (await lanes(page)).find((x) => x.placed.some((p) => p.id === id))!;
-  const mk = l.placed.find((p) => p.id === id)!;
-  const box = (await page.locator('#main-canvas').boundingBox())!;
-  await page.mouse.click(box.x + mk.x, box.y + l.top + mk.row * ROW_HEIGHT + ROW_HEIGHT / 2);
-  await expect(page.locator('#detail h2')).toHaveText('Vorlaeufer');
+  await clickEntry(page, id, 'Vorlaeufer');
   await page.locator('#detail').getByRole('button', { name: 'Bearbeiten' }).click();
   await fillEntryForm(page, { title: 'Nachfolger' });
   await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click();
@@ -145,10 +171,7 @@ test('4: bearbeiten, löschen; zweite Leseansicht übernimmt das neue Manifest o
   await expectShown(page, 'Vorlaeufer', false);
 
   // Löschen.
-  const l2 = (await lanes(page)).find((x) => x.placed.some((p) => p.id === id))!;
-  const mk2 = l2.placed.find((p) => p.id === id)!;
-  await page.mouse.click(box.x + mk2.x, box.y + l2.top + mk2.row * ROW_HEIGHT + ROW_HEIGHT / 2);
-  await expect(page.locator('#detail h2')).toHaveText('Nachfolger');
+  await clickEntry(page, id, 'Nachfolger');
   const oldDetail = await publishedDetailPath(page, id);
   page.once('dialog', (d) => void d.accept());
   await page.locator('#detail').getByRole('button', { name: 'Löschen' }).click();
@@ -200,8 +223,16 @@ test('5: Batch mit ungültiger Zeile speichert nichts, nach Korrektur alles', as
   await rows.nth(1).getByLabel('Start').fill('1980');
   await dialog.getByRole('button', { name: 'Alle speichern' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  const titles = ['Batch Drei', 'Batch Eins', 'Batch Zwei'];
+  // Maßgeblich: alle drei sind gespeichert und veröffentlicht.
+  const stored2 = (await (await page.request.get('/admin/api/entries?text=Batch')).json()) as { title: string }[];
+  expect(stored2.map((e) => e.title).sort()).toEqual(titles);
+  await expect.poll(async () => [...new Set(await publishedTitles(page))].filter((t) => titles.includes(t)).sort(), { timeout: 10_000 }).toEqual(titles);
+  // Sichtbar: mindestens ein Eintrag der drei in den Spuren (Beschriftungen gleichzeitiger Einträge können sich verdecken).
   await jump(page, '1980');
-  for (const t of ['Batch Eins', 'Batch Zwei', 'Batch Drei']) await expectShown(page, t);
+  await expect
+    .poll(async () => (await placedLabels(page)).some((l) => titles.some((t) => l.includes(t))), { timeout: 10_000 })
+    .toBe(true);
 });
 
 test('6: neue Kategorie „Musik“ erscheint als Schalter in der Leseansicht', async ({ page }) => {
