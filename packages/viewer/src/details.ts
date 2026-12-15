@@ -25,6 +25,7 @@ function safeUrl(u: string): string | null {
 /** Detailbereich: lädt `entries/<id>.<h>.json` und zeigt den Eintrag; Escape schließt. */
 export class DetailPanel {
   private token = 0;
+  private returnFocus: HTMLElement | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -40,10 +41,14 @@ export class DetailPanel {
     this.token++;
     this.root.hidden = true;
     this.root.replaceChildren();
+    const back = this.returnFocus;
+    this.returnFocus = null;
+    if (back && back.isConnected) back.focus();
   }
 
   async show(entry: PubEntry): Promise<void> {
     const mine = ++this.token;
+    if (this.root.hidden && document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
     this.root.hidden = false;
     this.render(entry.t, formatRange(entry.s, entry.e), undefined, 'Lädt …');
     try {
@@ -88,6 +93,11 @@ export class DetailPanel {
       }
     }
     this.root.replaceChildren(...nodes);
+    const h2 = this.root.querySelector('h2');
+    if (h2) {
+      h2.tabIndex = -1;
+      h2.focus();
+    }
   }
 }
 

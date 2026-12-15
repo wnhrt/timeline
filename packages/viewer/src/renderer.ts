@@ -4,6 +4,7 @@ import type { Camera } from './camera';
 import { MARKER_WIDTH, ROW_HEIGHT, labelBox, layoutLane } from './layout';
 import type { Placed } from './layout';
 import { ticks } from './ticks';
+import type { Tick } from './ticks';
 
 export interface Scene {
   cam: Camera;
@@ -54,7 +55,7 @@ export interface DrawnLane {
 export function draw(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
-): { lanes: DrawnLane[] } {
+): { lanes: DrawnLane[]; ticks: Tick[] } {
   const { cam } = scene;
   const w = cam.pxWidth;
   const h = scene.height;
@@ -97,7 +98,8 @@ export function draw(
   ctx.stroke();
   ctx.font = SMALL_FONT;
   ctx.fillStyle = '#333';
-  for (const tk of ticks(cam)) {
+  const drawnTicks = ticks(cam);
+  for (const tk of drawnTicks) {
     const x = Math.round(cam.toX(tk.t)) + 0.5;
     if (x < -50 || x > w + 50) continue;
     ctx.strokeStyle = tk.major ? '#666' : '#aaa';
@@ -107,7 +109,8 @@ export function draw(
     ctx.stroke();
     if (tk.major) {
       ctx.textAlign = 'center';
-      ctx.fillText(tk.label, x, 10);
+      const half = measureCached(ctx, tk.label) / 2;
+      ctx.fillText(tk.label, Math.min(Math.max(x, half + 2), w - half - 2), 10);
     }
   }
   ctx.textAlign = 'left';
@@ -150,7 +153,9 @@ export function draw(
     ctx.font = SMALL_FONT;
     ctx.fillStyle = cat.color;
     ctx.globalAlpha = 0.5;
-    ctx.fillText(cat.name, 4, laneTop + laneHeight - 8);
+    ctx.textAlign = 'right';
+    ctx.fillText(cat.name, w - 6, top + rows * ROW_HEIGHT + ROW_HEIGHT / 2 - 1);
+    ctx.textAlign = 'left';
     ctx.globalAlpha = 1;
   });
 
@@ -222,5 +227,5 @@ export function draw(
     ctx.fillText('heute', nx + (nx > w - 40 ? -4 : 4), AXIS_HEIGHT + 8);
     ctx.textAlign = 'left';
   }
-  return { lanes };
+  return { lanes, ticks: drawnTicks };
 }

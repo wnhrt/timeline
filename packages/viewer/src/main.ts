@@ -1,14 +1,15 @@
 import './style.css';
-import { axisCenter, entryRange, parseTimeInput, unitOf } from '@zeitlinie/core';
+import { axisCenter, entryRange, formatTimePoint, parseTimeInput, unitOf } from '@zeitlinie/core';
 import type { Manifest, PubEntry } from '@zeitlinie/core';
 import { Camera } from './camera';
 import { DetailPanel, ListView } from './details';
 import { attachInput } from './input';
 import { hitTest, ROW_HEIGHT } from './layout';
-import { overviewT } from './overview';
+import { overviewT, overviewX } from './overview';
 import { densityBins, drawOverview } from './overviewView';
 import { draw } from './renderer';
 import type { DrawnLane } from './renderer';
+import type { Tick } from './ticks';
 import { TileLoader } from './tileLoader';
 import { decodeState, encodeState } from './urlState';
 
@@ -16,6 +17,7 @@ interface Debug {
   cam: Camera;
   lastDrawMs: number[];
   lanes(): DrawnLane[];
+  ticks(): Tick[];
   jump(text: string): boolean;
 }
 
@@ -72,6 +74,7 @@ async function main(): Promise<void> {
   let dirty = true;
   let queued = false;
   let lastLanes: DrawnLane[] = [];
+  let lastTicks: Tick[] = [];
   let byIdMap = new Map<number, PubEntry>();
   let bins = densityBins(manifest, 1, nowYear);
   let ovW = 0;
@@ -88,7 +91,10 @@ async function main(): Promise<void> {
     const entries = loader.visible(cam);
     byIdMap = new Map();
     for (const e of [...spans, ...entries]) byIdMap.set(e.id, e);
-    lastLanes = draw(ctx, { cam, categories: manifest.categories, hidden, epochs: manifest.epochs, entries, spans, nowYear, height: canvas.clientHeight }).lanes;
+    const drawn = draw(ctx, { cam, categories: manifest.categories, hidden, epochs: manifest.epochs, entries, spans, nowYear, height: canvas.clientHeight });
+    lastLanes = drawn.lanes;
+    lastTicks = drawn.ticks;
+    overview.setAttribute('aria-valuetext', formatTimePoint({ year: Math.round(cam.center), precision: 'jahr' }));
     drawOverview(octx, ovW, ovH, manifest, bins, cam, nowYear);
     list.request(() => {
       const lo = cam.center - cam.span / 2;
@@ -142,6 +148,19 @@ async function main(): Promise<void> {
   new ResizeObserver(resize).observe(canvas);
   new ResizeObserver(resize).observe(overview);
   resize();
+  // Wechselt die devicePixelRatio (Fensterwechsel, Browser-Zoom), Zeichenflächen neu dimensionieren.
+  const watchDpr = (): void => {
+    const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    mq.addEventListener(
+      'change',
+      () => {
+        resize();
+        watchDpr();
+      },
+      { once: true },
+    );
+  };
+  watchDpr();
 
   // ---- Interaktion ----
   const hit = (x: number, y: number): { entry?: PubEntry; zoomX?: number } => {
@@ -184,6 +203,15 @@ async function main(): Promise<void> {
   overview.addEventListener('pointerdown', (e) => {
     overview.setPointerCapture(e.pointerId);
     overviewJump(e);
+  });
+  overview.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowLeft' ? -0.02 : e.key === 'ArrowRight' ? 0.02 : 0;
+    if (step === 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const w = overview.clientWidth || 1;
+    cam.setView(overviewT(overviewX(cam.center, w, nowYear) + step * w, w, nowYear), cam.span);
+    viewChanged();
   });
   overview.addEventListener('pointermove', (e) => {
     if (overview.hasPointerCapture(e.pointerId)) overviewJump(e);
@@ -233,18 +261,16 @@ async function main(): Promise<void> {
   window.addEventListener('hashchange', () => {
     const s = decodeState(location.hash);
     cam.setView(s.center ?? cam.center, s.span ?? cam.span);
-    if (s.hidden) {
-      hidden.clear();
-      for (const id of s.hidden) hidden.add(id);
-      toggles.querySelectorAll('button').forEach((b, i) => {
-        const c = cats[i];
-        if (c) b.setAttribute('aria-pressed', String(!hidden.has(c.id)));
-      });
-    }
+    hidden.clear();
+    for (const id of s.hidden ?? []) hidden.add(id);
+    toggles.querySelectorAll('button').forEach((b, i) => {
+      const c = cats[i];
+      if (c) b.setAttribute('aria-pressed', String(!hidden.has(c.id)));
+    });
     markDirty();
   });
 
-  const dbg: Debug = { cam, lastDrawMs: drawMs, lanes: () => lastLanes, jump };
+  const dbg: Debug = { cam, lastDrawMs: drawMs, lanes: () => lastLanes, ticks: () => lastTicks, jump };
   (window as unknown as { __zeitlinie: Debug }).__zeitlinie = dbg;
   markDirty();
 }
