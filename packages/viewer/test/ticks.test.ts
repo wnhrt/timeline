@@ -60,4 +60,63 @@ describe('ticks', () => {
       }
     }
   });
+
+  it('Tiefe Zeit: Beschriftungen eindeutig und geordnet (5×10^k-Schritte)', () => {
+    for (const [center, span] of [
+      [-1.5e9, 5e6 * 40],
+      [-1.5e9, 1e9],
+      [-1.2e10, 2.76e10],
+      [-5e6, 5e6],
+      [-2e6, 4e6],
+      [-3e5, 1e6],
+      [BIG_BANG_YEAR, 2.76e10],
+    ] as [number, number][]) {
+      const t = ticks(cam(center, span));
+      const labels = t.map((k) => k.label);
+      expect(new Set(labels).size).toBe(labels.length);
+      for (let i = 1; i < t.length; i++) expect(t[i]!.t).toBeGreaterThan(t[i - 1]!.t);
+    }
+  });
+
+  it('Schritt 5e8: "vor 1,5 Mrd. Jahren"', () => {
+    const t = ticks(cam(-1.5e9, 3e9, 1200));
+    const labels = t.map((k) => k.label);
+    expect(labels).toContain('vor 1,5 Mrd. Jahren');
+    expect(labels).toContain('vor 1 Mrd. Jahren');
+  });
+
+  it('7-Tage-Schritt über die Jahresgrenze: Abstand >= 90 px, Raster läuft weiter', () => {
+    for (const center of [1980.0, 1981.0, 2000.0, 2024.0, -3.0]) {
+      const c = cam(center, 0.1, 1200);
+      const t = ticks(c);
+      expect(t.length).toBeGreaterThanOrEqual(2);
+      for (let i = 1; i < t.length; i++) {
+        expect(c.toX(t[i]!.t) - c.toX(t[i - 1]!.t)).toBeGreaterThanOrEqual(90);
+      }
+    }
+  });
+
+  it('BC-Jahre haben runde Beschriftungen', () => {
+    const t = ticks(cam(-1000, 5000));
+    const labels = t.map((k) => k.label);
+    expect(labels).toContain('1000 v. Chr.');
+    expect(t.find((k) => k.label === '1000 v. Chr.')?.t).toBe(-999);
+    expect(labels).toContain('500 v. Chr.');
+    expect(labels).toContain('500');
+    for (const k of t) expect(k.label).toMatch(/^\d+( v\. Chr\.)?$/);
+  });
+
+  it('Grenze −9999/−10000: Kalender darüber, "vor … Jahren" darunter', () => {
+    const t = ticks(cam(-10000, 8000));
+    const labels = t.map((k) => k.label);
+    expect(labels).toContain('10.000 v. Chr.');
+    expect(labels.some((l) => l.startsWith('vor '))).toBe(true);
+    for (const k of t) {
+      if (k.t >= -9999) expect(k.label).toMatch(/v\. Chr\.|^\d+$/);
+      else expect(k.label).toMatch(/^vor /);
+    }
+    const ts = t.map((k) => k.t);
+    expect(new Set(t.map((k) => k.label)).size).toBe(t.length);
+    expect([...ts].sort((a, b) => a - b)).toEqual(ts);
+  });
 });

@@ -65,3 +65,19 @@ describe('Camera', () => {
     expect(cam.toX(1980)).toBeCloseTo(x0 + 100, 9);
   });
 });
+
+describe('Camera ohne Breite', () => {
+  it('width <= 0 ergibt weder NaN noch Infinity', () => {
+    for (const w of [0, -5, NaN]) {
+      const cam = new Camera(w, 2026);
+      cam.setView(1980, 50);
+      for (const v of [cam.toX(1980), cam.toX(1990), cam.toT(0), cam.toT(10)]) {
+        expect(Number.isFinite(v)).toBe(true);
+      }
+      cam.zoomAt(0, 2);
+      cam.panBy(5);
+      expect(Number.isFinite(cam.center)).toBe(true);
+      expect(Number.isFinite(cam.span)).toBe(true);
+    }
+  });
+});

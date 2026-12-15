@@ -29,12 +29,19 @@ export class Camera {
     this.span = clamp(100, MIN_SPAN, MAX_SPAN);
   }
 
+  /** Breite, die für Berechnungen gilt: Breiten <= 0 oder nicht endliche zählen als 1. */
+  get pxWidth(): number {
+    return Number.isFinite(this.width) && this.width > 0 ? this.width : 1;
+  }
+
   toX(t: number): number {
-    return (t - this.center) * (this.width / this.span) + this.width / 2;
+    const w = this.pxWidth;
+    return (t - this.center) * (w / this.span) + w / 2;
   }
 
   toT(x: number): number {
-    return this.center + (x - this.width / 2) * (this.span / this.width);
+    const w = this.pxWidth;
+    return this.center + (x - w / 2) * (this.span / w);
   }
 
   setView(center: number, span: number): void {
@@ -43,17 +50,20 @@ export class Camera {
     this.center = clamp(center, MIN_CENTER, this.maxCenter);
   }
 
-  /** `factor` > 1 zoomt hinein (Spanne / factor), < 1 heraus; der Zeitpunkt unter `x` bleibt stehen. */
+  /**
+   * `factor` > 1 zoomt hinein (Spanne / factor), < 1 heraus; der Zeitpunkt unter `x` bleibt stehen –
+   * außer wenn die Begrenzung der Mitte greift (dann verschiebt sie den Ankerpunkt).
+   */
   zoomAt(x: number, factor: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(factor) || factor <= 0) return;
     const t = this.toT(x);
     const span = clamp(this.span / factor, MIN_SPAN, MAX_SPAN);
-    this.setView(t - (x - this.width / 2) * (span / this.width), span);
+    this.setView(t - (x - this.pxWidth / 2) * (span / this.pxWidth), span);
   }
 
   /** Verschiebt den Inhalt um `dx` Pixel nach rechts (dx > 0), die Mitte wandert nach links. */
   panBy(dx: number): void {
     if (!Number.isFinite(dx)) return;
-    this.setView(this.center - dx * (this.span / this.width), this.span);
+    this.setView(this.center - dx * (this.span / this.pxWidth), this.span);
   }
 }
