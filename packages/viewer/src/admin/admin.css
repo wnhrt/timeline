@@ -1,0 +1,30 @@
+#admin-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 6px 12px; background: #1a1a1a; color: #fff; }
+#admin-bar button { padding: 4px 10px; font: inherit; cursor: pointer; }
+#admin-bar button:disabled { cursor: not-allowed; opacity: 0.6; }
+#admin-bar .admin-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+#admin-bar form { margin: 0; margin-left: auto; }
+#admin-status { font-size: 13px; }
+#admin-status.error { color: #ffb4a8; }
+#admin-bar button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 1px; }
+.admin-error { margin: 8px 12px; color: #c0392b; }
+#detail .actions { display: flex; gap: 6px; margin-top: 12px; }
+#detail .actions button { padding: 4px 10px; font: inherit; cursor: pointer; }
+
+.entry-dialog { width: min(36rem, 94vw); max-height: 94vh; padding: 16px 20px; color: inherit; background: #fff; border: 1px solid #888; border-radius: 6px; overflow: auto; }
+.entry-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.entry-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.entry-dialog .field { margin-bottom: 10px; }
+.entry-dialog label { display: block; margin-bottom: 2px; font-weight: 600; }
+.entry-dialog label.inline { display: inline-flex; gap: 4px; align-items: center; margin: 0; font-weight: normal; }
+.entry-dialog input[type="text"], .entry-dialog input[type="number"], .entry-dialog input[type="url"],
+.entry-dialog select, .entry-dialog textarea { width: 100%; padding: 4px 8px; font: inherit; border: 1px solid #888; border-radius: 4px; }
+.entry-dialog .time-row { display: flex; gap: 12px; align-items: center; }
+.entry-dialog .time-row input[type="text"] { flex: 1 1 auto; }
+.entry-dialog [aria-invalid="true"] { border-color: #c0392b; outline-color: #c0392b; }
+.entry-dialog .hint { margin: 2px 0 0; min-height: 1em; font-size: 13px; color: #555; }
+.entry-dialog .hint.error, .entry-dialog .error { color: #c0392b; }
+.entry-dialog p.error { margin: 4px 0; }
+.entry-dialog .buttons { display: flex; gap: 8px; margin-top: 12px; }
+.entry-dialog .buttons button { padding: 4px 12px; font: inherit; cursor: pointer; }
+.entry-dialog .buttons .danger { margin-left: auto; color: #c0392b; }
+.entry-dialog :focus-visible { outline: 2px solid #1a5fb4; outline-offset: 1px; }
