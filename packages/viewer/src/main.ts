@@ -19,6 +19,8 @@ interface Debug {
   lanes(): DrawnLane[];
   ticks(): Tick[];
   jump(text: string): boolean;
+  /** Fordert ein Neuzeichnen im nächsten Frame an (z. B. nach direkter Änderung von `cam`). */
+  requestDraw(): void;
 }
 
 const HASH_DELAY_MS = 300;
@@ -270,7 +272,14 @@ async function main(): Promise<void> {
     markDirty();
   });
 
-  const dbg: Debug = { cam, lastDrawMs: drawMs, lanes: () => lastLanes, ticks: () => lastTicks, jump };
+  const dbg: Debug = {
+    cam,
+    lastDrawMs: drawMs,
+    lanes: () => lastLanes,
+    ticks: () => lastTicks,
+    jump,
+    requestDraw: markDirty,
+  };
   (window as unknown as { __zeitlinie: Debug }).__zeitlinie = dbg;
   markDirty();
 }
