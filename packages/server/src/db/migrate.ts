@@ -45,6 +45,11 @@ const MIGRATIONS: ((db: Db) => void)[] = [
       upd.run(from, to, r.id);
     }
   },
+  // Version 2: bestätigte E-Mail in der Sitzung, damit die Freigabeliste bei jeder Anfrage geprüft werden kann.
+  // Bestehende Sitzungen gelten als unbestätigt und müssen sich für den E-Mail-Weg neu anmelden.
+  (db) => {
+    db.exec('ALTER TABLE sessions ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+  },
 ];
 
 export function migrate(db: Db): void {

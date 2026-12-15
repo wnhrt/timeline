@@ -81,10 +81,19 @@ export function requireSameOrigin(origin: string): MiddlewareHandler {
 }
 
 /** Lässt nur Anfragen mit gültiger Sitzung durch und legt sie unter `session` ab. */
-export function requireSession(store: SessionStore): MiddlewareHandler<AuthEnv> {
+export function requireSession(store: SessionStore, allowed: Allowed[]): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {
     const value = getCookie(c, SESSION_COOKIE);
-    const session = value ? store.get(value) : undefined;
+    let session = value ? store.get(value) : undefined;
+    // Die Freigabeliste gilt bei jeder Anfrage: wer nicht mehr darauf steht, verliert die Sitzung.
+    if (value && session && !isAllowed(allowed, {
+      sub: session.sub,
+      ...(session.email !== undefined ? { email: session.email } : {}),
+      email_verified: session.emailVerified,
+    })) {
+      store.delete(value);
+      session = undefined;
+    }
     if (!session) {
       if (isApi(c)) return c.json({ error: 'unauthorized' }, 401);
       const target = c.req.path + new URL(c.req.url).search;
@@ -232,7 +241,12 @@ export async function authRoutes(
     const old = getCookie(c, SESSION_COOKIE);
     if (old) store.delete(old);
     store.purgeExpired();
-    const value = store.create({ sub: claims.sub, ...(email !== undefined ? { email } : {}), idToken });
+    const value = store.create({
+      sub: claims.sub,
+      ...(email !== undefined ? { email } : {}),
+      emailVerified: emailVerified === true,
+      idToken,
+    });
     setCookie(c, SESSION_COOKIE, value, {
       httpOnly: true,
       sameSite: 'Lax',

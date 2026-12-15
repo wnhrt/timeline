@@ -41,7 +41,7 @@ export async function setupApp() {
   const now = () => Date.now();
   const { app, db, publisher } = await createApp(cfg, { now });
   upsertCategory(db, { id: 'filme', name: 'Filme', color: '#aa3333', icon: 'film', lane: 1, source: 'manuell' });
-  const cookie = `zl_session=${createSessionStore(db, now).create({ sub: 's1', email: 'kurator@example.org', idToken: 'tok' })}`;
+  const cookie = `zl_session=${createSessionStore(db, now).create({ sub: 's1', email: 'kurator@example.org', emailVerified: true, idToken: 'tok' })}`;
   const headers = { cookie, origin: ORIGIN, 'content-type': 'application/json' };
   const send = (method: string, path: string, body?: unknown, h: Record<string, string> = headers) =>
     app.request(path, { method, headers: h, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

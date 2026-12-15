@@ -20,9 +20,16 @@ describe('createSessionStore', () => {
     expect(store.get(value)).toEqual({
       sub: 's1',
       email: 'a@b.de',
+      emailVerified: false,
       idToken: 'tok',
       expiresAt: new Date(T0 + 12 * H).toISOString(),
     });
+  });
+
+  it('speichert email_verified', () => {
+    const { store } = setup();
+    const v = store.create({ sub: 's1', email: 'a@b.de', emailVerified: true, idToken: 'tok' });
+    expect(store.get(v)?.emailVerified).toBe(true);
   });
 
   it('erzeugt jedes Mal einen anderen Wert', () => {

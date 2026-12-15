@@ -31,11 +31,11 @@ export async function createApp(
   // Die Anmeldung zuerst und ohne Sitzungsprüfung, sonst käme niemand mehr hinein.
   app.route('/', auth);
 
-  app.use('/admin/api/*', requireSession(store), requireSameOrigin(cfg.origin));
+  app.use('/admin/api/*', requireSession(store, cfg.allowed), requireSameOrigin(cfg.origin));
   app.route('/admin/api', adminApi(db, publisher));
 
-  app.use('/admin', requireSession(store));
-  app.use('/admin/*', requireSession(store));
+  app.use('/admin', requireSession(store, cfg.allowed));
+  app.use('/admin/*', requireSession(store, cfg.allowed));
   app.get('/admin', (c) => c.redirect('/admin/', 302));
   app.get('/admin/*', async (c) => {
     const segments = safeSegments(c.req.path.slice('/admin'.length));

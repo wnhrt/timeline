@@ -59,10 +59,10 @@ async function setup(over: Partial<AdminConfig> = {}, issuer?: string) {
   // Wie später in createApp: Auth-Routen plus geschützter Bereich.
   const app = new Hono<AuthEnv>();
   app.route('/', auth);
-  app.use('/admin/*', requireSession(store));
+  app.use('/admin/*', requireSession(store, cfg.allowed));
   app.get('/admin/api/ich', (c) => c.json({ sub: c.get('session').sub }));
   app.get('/admin/*', (c) => c.text(`geschützt für ${c.get('session').sub}`));
-  return { db, app, store, advance: (ms: number) => { t += ms; } };
+  return { db, app, store, cfg, advance: (ms: number) => { t += ms; } };
 }
 
 interface Started { url: URL; loginCookie: string; setCookie: string }
@@ -392,6 +392,57 @@ describe('requireSession', () => {
     expect((await app.request('/admin/api/ich', withCookie('kaputt;;'))).status).toBe(401);
     advance(12 * H + 1000);
     expect((await app.request('/admin/api/ich', withCookie(cookie!))).status).toBe(401);
+  });
+});
+
+describe('requireSession prüft die Freigabeliste bei jeder Anfrage', () => {
+  const guarded = (db: ReturnType<typeof openDb>, allowed: AdminConfig['allowed']) => {
+    const app = new Hono<AuthEnv>();
+    app.use('/admin/*', requireSession(createSessionStore(db), allowed));
+    app.get('/admin/api/ich', (c) => c.json({ sub: c.get('session').sub }));
+    return app;
+  };
+  const rows = (db: ReturnType<typeof openDb>) =>
+    (db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
+
+  it('entzieht einer entfernten E-Mail den Zugriff und löscht die Sitzung', async () => {
+    user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
+    const { app, db } = await setup();
+    const { cookie } = await login(app);
+    expect((await app.request('/admin/api/ich', withCookie(cookie!))).status).toBe(200);
+    const restarted = guarded(db, [{ email: 'andere@example.org' }]);
+    const res = await restarted.request('/admin/api/ich', withCookie(cookie!));
+    expect(res.status).toBe(401);
+    expect(rows(db)).toBe(0);
+  });
+
+  it('lässt die Sitzung bei unveränderter Liste durch', async () => {
+    user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
+    const { app, db } = await setup();
+    const { cookie } = await login(app);
+    const again = guarded(db, [{ email: 'kurator@example.org' }]);
+    expect((await again.request('/admin/api/ich', withCookie(cookie!))).status).toBe(200);
+    expect(rows(db)).toBe(1);
+  });
+
+  it('der sub-Eintrag gilt weiter, auch ohne verifizierte E-Mail', async () => {
+    user = { sub: 'abc', email: 'x@example.org', email_verified: false };
+    const { app, db } = await setup({ allowed: [{ sub: 'abc' }] });
+    const { cookie } = await login(app);
+    const again = guarded(db, [{ sub: 'abc' }]);
+    expect((await again.request('/admin/api/ich', withCookie(cookie!))).status).toBe(200);
+    const removed = guarded(db, [{ sub: 'zzz' }]);
+    expect((await removed.request('/admin/api/ich', withCookie(cookie!))).status).toBe(401);
+    expect(rows(db)).toBe(0);
+  });
+
+  it('Seitenanfragen werden nach dem Entzug zum Login geleitet', async () => {
+    user = { sub: 's1', email: 'kurator@example.org', email_verified: true };
+    const { app, db } = await setup();
+    const { cookie } = await login(app);
+    const res = await guarded(db, []).request('/admin/seite', withCookie(cookie!));
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain('/admin/login');
   });
 });
 

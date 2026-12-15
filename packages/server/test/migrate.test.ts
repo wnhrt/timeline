@@ -48,9 +48,9 @@ function oldDb(): string {
 }
 
 describe('migrate', () => {
-  it('hebt eine Teil-1-Datenbank auf Version 1 und füllt die Achsenwerte', () => {
+  it('hebt eine Teil-1-Datenbank auf Version 2 und füllt die Achsenwerte', () => {
     const db = openDb(oldDb());
-    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    expect(db.pragma('user_version', { simple: true })).toBe(2);
     const r = db.prepare('SELECT axis_from, axis_to FROM entries').get() as { axis_from: number; axis_to: number };
     const [from, to] = entryRange({ year: 1970, precision: 'jahr' }, { year: 1985, precision: 'jahr' });
     expect(r).toEqual({ axis_from: from, axis_to: to });
@@ -65,11 +65,21 @@ describe('migrate', () => {
     const path = oldDb();
     openDb(path).close();
     const db = openDb(path);
-    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    expect(db.pragma('user_version', { simple: true })).toBe(2);
     expect(db.prepare('SELECT COUNT(*) AS n FROM entries').get()).toEqual({ n: 1 });
   });
 
-  it('legt eine frische Datenbank auf Version 1 an', () => {
-    expect(openDb(':memory:').pragma('user_version', { simple: true })).toBe(1);
+  it('legt eine frische Datenbank auf Version 2 an', () => {
+    expect(openDb(':memory:').pragma('user_version', { simple: true })).toBe(2);
+  });
+
+  it('Version 2 ergänzt email_verified bei Sitzungen, bestehende Sitzungen gelten als unbestätigt', () => {
+    const path = oldDb();
+    const db = openDb(path);
+    db.prepare(`INSERT INTO sessions (id_hash, sub, email, id_token, created_at, expires_at)
+      VALUES ('h','s','a@b.de','t','2026-01-01','2099-01-01')`).run();
+    expect(db.prepare('SELECT email_verified AS v FROM sessions').get()).toEqual({ v: 0 });
+    const cols = (db.pragma('table_info(sessions)') as { name: string; notnull: number }[]).find((c) => c.name === 'email_verified');
+    expect(cols?.notnull).toBe(1);
   });
 });
