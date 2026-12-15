@@ -1,0 +1,828 @@
+{
+  "categories": [
+    {
+      "id": "filme",
+      "name": "Filme",
+      "color": "#e4572e",
+      "icon": "film",
+      "lane": 0,
+      "source": "manuell"
+    },
+    {
+      "id": "ereignisse",
+      "name": "Ereignisse",
+      "color": "#2e86ab",
+      "icon": "event",
+      "lane": 1,
+      "source": "manuell"
+    }
+  ],
+  "epochs": [
+    {
+      "name": "Urknall und Sternentstehung",
+      "start": {
+        "year": -13799998000,
+        "precision": "hundert_millionen"
+      },
+      "end": {
+        "year": -4599998000,
+        "precision": "hundert_millionen"
+      },
+      "color": "#3b2a6b",
+      "layer": "kosmisch"
+    },
+    {
+      "name": "Präkambrium",
+      "start": {
+        "year": -4599998000,
+        "precision": "hundert_millionen"
+      },
+      "end": {
+        "year": -540998000,
+        "precision": "million"
+      },
+      "color": "#6b4a2a",
+      "layer": "geologisch"
+    },
+    {
+      "name": "Kambrium",
+      "start": {
+        "year": -540998000,
+        "precision": "million"
+      },
+      "end": {
+        "year": -484998000,
+        "precision": "million"
+      },
+      "color": "#5c8a4a",
+      "layer": "geologisch"
+    },
+    {
+      "name": "Jura",
+      "start": {
+        "year": -200998000,
+        "precision": "million"
+      },
+      "end": {
+        "year": -144998000,
+        "precision": "million"
+      },
+      "color": "#2a8aa6",
+      "layer": "geologisch"
+    },
+    {
+      "name": "Kreide",
+      "start": {
+        "year": -144998000,
+        "precision": "million"
+      },
+      "end": {
+        "year": -65998000,
+        "precision": "million"
+      },
+      "color": "#7ab648",
+      "layer": "geologisch"
+    },
+    {
+      "name": "Steinzeit",
+      "start": {
+        "year": -2598000,
+        "precision": "million"
+      },
+      "end": {
+        "year": -3000,
+        "precision": "jahrtausend"
+      },
+      "color": "#8a6d4b",
+      "layer": "menschheit"
+    },
+    {
+      "name": "Antike",
+      "start": {
+        "year": -800,
+        "precision": "jahrhundert"
+      },
+      "end": {
+        "year": 476,
+        "precision": "jahr"
+      },
+      "color": "#b08a3e",
+      "layer": "menschheit"
+    },
+    {
+      "name": "Mittelalter",
+      "start": {
+        "year": 476,
+        "precision": "jahr"
+      },
+      "end": {
+        "year": 1492,
+        "precision": "jahr"
+      },
+      "color": "#7a5c8a",
+      "layer": "menschheit"
+    },
+    {
+      "name": "Neuzeit",
+      "start": {
+        "year": 1492,
+        "precision": "jahr"
+      },
+      "end": {
+        "year": 1789,
+        "precision": "jahr"
+      },
+      "color": "#3e7ab0",
+      "layer": "menschheit"
+    },
+    {
+      "name": "Moderne",
+      "start": {
+        "year": 1789,
+        "precision": "jahr"
+      },
+      "end": {
+        "year": 2026,
+        "precision": "jahr"
+      },
+      "color": "#4a4a4a",
+      "layer": "menschheit"
+    }
+  ],
+  "entries": [
+    {
+      "categoryId": "ereignisse",
+      "title": "Urknall",
+      "start": {
+        "year": -13799998000,
+        "precision": "milliarde",
+        "approx": true
+      },
+      "importance": 5,
+      "description": "Beginn von Raum, Zeit und Materie."
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Entstehung der Erde",
+      "start": {
+        "year": -4539998000,
+        "precision": "zehn_millionen",
+        "approx": true
+      },
+      "importance": 5
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Erste Einzeller",
+      "start": {
+        "year": -3799998000,
+        "precision": "hundert_millionen",
+        "approx": true
+      },
+      "importance": 4
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Kambrische Explosion",
+      "start": {
+        "year": -539998000,
+        "precision": "zehn_millionen",
+        "approx": true
+      },
+      "importance": 3
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Jura",
+      "start": {
+        "year": -201000000,
+        "precision": "million",
+        "approx": true
+      },
+      "importance": 4,
+      "end": {
+        "year": -145000000,
+        "precision": "million",
+        "approx": true
+      },
+      "description": "Zeitalter der Dinosaurier."
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Aussterben der Dinosaurier",
+      "start": {
+        "year": -65998000,
+        "precision": "million",
+        "approx": true
+      },
+      "importance": 4
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Erster Homo sapiens",
+      "start": {
+        "year": -298000,
+        "precision": "hunderttausend",
+        "approx": true
+      },
+      "importance": 5
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Höhlenmalereien von Lascaux",
+      "start": {
+        "year": -15000,
+        "precision": "zehntausend",
+        "approx": true
+      },
+      "importance": 3
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Beginn der Landwirtschaft",
+      "start": {
+        "year": -10000,
+        "precision": "jahrtausend",
+        "approx": true
+      },
+      "importance": 4
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Pyramide des Cheops",
+      "start": {
+        "year": -2559,
+        "precision": "jahrzehnt",
+        "approx": true
+      },
+      "importance": 3
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Gründung Roms",
+      "start": {
+        "year": -752,
+        "precision": "jahr",
+        "approx": true
+      },
+      "importance": 3
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Tod Gaius Julius Caesars",
+      "start": {
+        "year": -43,
+        "precision": "jahr"
+      },
+      "importance": 3
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Untergang Westroms",
+      "start": {
+        "year": 476,
+        "precision": "jahr"
+      },
+      "importance": 4
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Erfindung des Buchdrucks mit beweglichen Lettern",
+      "start": {
+        "year": 1450,
+        "precision": "jahrzehnt",
+        "approx": true
+      },
+      "importance": 4
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Entdeckung Amerikas durch Kolumbus",
+      "start": {
+        "year": 1492,
+        "precision": "jahr"
+      },
+      "importance": 5
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Beginn der Französischen Revolution",
+      "start": {
+        "year": 1789,
+        "month": 7,
+        "day": 14,
+        "precision": "tag"
+      },
+      "importance": 4
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Erster Motorflug der Brüder Wright",
+      "start": {
+        "year": 1903,
+        "month": 12,
+        "day": 17,
+        "precision": "tag"
+      },
+      "importance": 3
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Erster Weltkrieg",
+      "start": {
+        "year": 1914,
+        "month": 7,
+        "day": 28,
+        "precision": "tag"
+      },
+      "importance": 5,
+      "end": {
+        "year": 1918,
+        "month": 11,
+        "day": 11,
+        "precision": "tag"
+      }
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Zweiter Weltkrieg",
+      "start": {
+        "year": 1939,
+        "month": 9,
+        "day": 1,
+        "precision": "tag"
+      },
+      "importance": 5,
+      "end": {
+        "year": 1945,
+        "month": 9,
+        "day": 2,
+        "precision": "tag"
+      }
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Mondlandung von Apollo 11",
+      "start": {
+        "year": 1969,
+        "month": 7,
+        "day": 20,
+        "precision": "tag"
+      },
+      "importance": 5,
+      "curatorNote": "KURATOR-GEHEIM-42"
+    },
+    {
+      "categoryId": "ereignisse",
+      "title": "Fall der Berliner Mauer",
+      "start": {
+        "year": 1989,
+        "month": 11,
+        "day": 9,
+        "precision": "tag"
+      },
+      "importance": 5
+    },
+    {
+      "categoryId": "filme",
+      "title": "Shining",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 4,
+      "originalTitle": "The Shining",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Das Imperium schlägt zurück",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 5,
+      "originalTitle": "The Empire Strikes Back",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Wie ein wilder Stier",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 4,
+      "originalTitle": "Raging Bull",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Die unglaubliche Reise in einem verrückten Flugzeug",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 3,
+      "originalTitle": "Airplane!",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Blues Brothers",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 4,
+      "originalTitle": "The Blues Brothers",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Kagemusha",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 3,
+      "originalTitle": "Kagemusha",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Superman II",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Superman II",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Der Elefantenmensch",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 4,
+      "originalTitle": "The Elephant Man",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Flash Gordon",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Flash Gordon",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Eine ganz normale Familie",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 3,
+      "originalTitle": "Ordinary People",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Caddyshack",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Caddyshack",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Freitag der 13.",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Friday the 13th",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Dressed to Kill",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Dressed to Kill",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Altered States",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Altered States",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "The Fog",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "The Fog",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Nashville Lady",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Coal Miner's Daughter",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Fame",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 3,
+      "originalTitle": "Fame",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Stir Crazy",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Stir Crazy",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Warum eigentlich ... bringen wir den Chef nicht um?",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Nine to Five",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Cruising",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Cruising",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "The Long Good Friday",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "The Long Good Friday",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Popeye",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Popeye",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Xanadu",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Xanadu",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Urban Cowboy",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Urban Cowboy",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Die letzte Metro",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 3,
+      "originalTitle": "Le Dernier Métro",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Atlantic City, USA",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Atlantic City",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "The Stunt Man",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "The Stunt Man",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Heaven’s Gate",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 2,
+      "originalTitle": "Heaven's Gate",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Horror Infernal",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Inferno",
+      "tags": [
+        "1980"
+      ]
+    },
+    {
+      "categoryId": "filme",
+      "title": "Used Cars",
+      "start": {
+        "year": 1980,
+        "precision": "jahr"
+      },
+      "importance": 1,
+      "originalTitle": "Used Cars",
+      "tags": [
+        "1980"
+      ],
+      "curatorNote": "KURATOR-GEHEIM-42"
+    },
+    {
+      "categoryId": "filme",
+      "title": "Metropolis",
+      "start": {
+        "year": 1927,
+        "precision": "jahr"
+      },
+      "importance": 5,
+      "originalTitle": "Metropolis"
+    },
+    {
+      "categoryId": "filme",
+      "title": "Citizen Kane",
+      "start": {
+        "year": 1941,
+        "precision": "jahr"
+      },
+      "importance": 5,
+      "originalTitle": "Citizen Kane"
+    },
+    {
+      "categoryId": "filme",
+      "title": "Krieg der Sterne",
+      "start": {
+        "year": 1977,
+        "precision": "jahr"
+      },
+      "importance": 5,
+      "originalTitle": "Star Wars"
+    },
+    {
+      "categoryId": "filme",
+      "title": "Titanic",
+      "start": {
+        "year": 1997,
+        "precision": "jahr"
+      },
+      "importance": 4,
+      "originalTitle": "Titanic"
+    },
+    {
+      "categoryId": "filme",
+      "title": "Avatar",
+      "start": {
+        "year": 2009,
+        "precision": "jahr"
+      },
+      "importance": 4,
+      "originalTitle": "Avatar"
+    }
+  ]
+}

@@ -10,5 +10,10 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0"
+  },
+  "scripts": {
+    "seed": "tsx src/cli/seed.ts",
+    "publish": "tsx src/cli/publish.ts",
+    "synthetic": "tsx src/cli/synthetic.ts"
   }
 }
