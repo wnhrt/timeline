@@ -31,6 +31,30 @@ describe('parseTimeInput', () => {
     expect(parseTimeInput('29.2.1980')).toEqual({ year: 1980, month: 2, day: 29, precision: 'tag' });
     expect(parseTimeInput('10.000 v. Chr.')).toEqual({ year: -9999, precision: 'jahr' });
   });
+  it('strengere Zahlen', () => {
+    for (const t of ['vor 1.5 Mio. Jahren', 'vor 12.5 Jahren', 'vor 12,000 Jahren', 'vor 1,5 Jahren'])
+      expect(parseTimeInput(t), t).toBeNull();
+    expect(parseTimeInput('vor 1,5 Mio. Jahren')).toEqual({ year: B2K - 1.5e6, precision: 'hunderttausend' });
+    expect(parseTimeInput('vor 1 Jahr')).toEqual({ year: 1999, precision: 'jahr' });
+  });
+  it('v. Chr. unabhängig von Groß-/Kleinschreibung', () => {
+    expect(parseTimeInput('500 V. CHR.')).toEqual({ year: -499, precision: 'jahr' });
+    expect(parseTimeInput('märz 500 v. chr.')).toEqual({ year: -499, month: 3, precision: 'monat' });
+    expect(parseTimeInput('14. März 500 V. Chr.')).toEqual({ year: -499, month: 3, day: 14, precision: 'tag' });
+  });
+  it('Grenzen', () => {
+    for (const t of ['vor 20 Mrd. Jahren', '99999999999999999999', '10000']) expect(parseTimeInput(t), t).toBeNull();
+    expect(parseTimeInput('9999')).toEqual({ year: 9999, precision: 'jahr' });
+  });
+  it('Jahrzehnte v. Chr.', () => {
+    expect(parseTimeInput('490er v. Chr.')).toEqual({ year: -493, precision: 'jahrzehnt' });
+    expect(parseTimeInput('1980er')).toEqual({ year: 1985, precision: 'jahrzehnt' });
+    for (const year of [-493, -13, 15, 1985])
+      expect(parseTimeInput(formatTimePoint({ year, precision: 'jahrzehnt' })) ?? { year }).toEqual({
+        year,
+        precision: 'jahrzehnt',
+      });
+  });
   it('approx fehlt, wenn nicht gesetzt', () => {
     expect('approx' in parseTimeInput('1980')!).toBe(false);
   });

@@ -55,10 +55,11 @@ function formatCore(tp: TimePoint): string {
       return `${ordinal(year, 1000)} Jt.${bc}`;
     case 'jahrhundert':
       return `${ordinal(year, 100)} Jh.${bc}`;
-    case 'jahrzehnt':
-      return year >= 1
-        ? `${Math.floor(year / 10) * 10}er`
-        : `${Math.floor((1 - year) / 10) * 10}er v. Chr.`;
+    case 'jahrzehnt': {
+      // v. Chr.: "Xer v. Chr." = BC-Jahre X..X+9, astronomische Mitte -X-3 (Umkehrung in parse.ts).
+      const x = year >= 1 ? Math.floor(year / 10) * 10 : Math.floor((-year - 3) / 10) * 10;
+      return x >= 10 ? `${x}er${bc}` : calendarYear(year);
+    }
     case 'tag':
       return `${day}. ${MONTH_NAMES[(month ?? 1) - 1]} ${calendarYear(year)}`;
     case 'monat':
@@ -69,5 +70,8 @@ function formatCore(tp: TimePoint): string {
 }
 
 export function formatTimePoint(tp: TimePoint): string {
-  return (tp.approx ? 'ca. ' : '') + formatCore(tp);
+  const core = formatCore(tp);
+  // Jahrzehnt ohne darstellbare Zehnerzahl (z. B. Jahre 1-9) fällt auf "ca. <Jahr>" zurück.
+  const fallback = tp.precision === 'jahrzehnt' && /^\d+( v\. Chr\.)?$/.test(core);
+  return (tp.approx || fallback ? 'ca. ' : '') + core;
 }

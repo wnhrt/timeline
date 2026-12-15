@@ -1,5 +1,5 @@
 import { MONTH_NAMES } from './format';
-import { B2K, type Precision, type TimePoint, isValidTimePoint } from './time';
+import { B2K, BIG_BANG_YEAR, type Precision, type TimePoint, isValidTimePoint } from './time';
 
 const BY_UNIT: [number, Precision][] = [
   [1, 'jahr'],
@@ -18,13 +18,13 @@ const NUM = String.raw`\d{1,3}(?:\.\d{3})+|\d+`;
 const BC = String.raw`(\s*v\.\s*Chr\.?)?`;
 const MONTHS = MONTH_NAMES.map((m) => m.toLowerCase());
 
-const RE_AGO = new RegExp(String.raw`^vor\s+(\d[\d.]*(?:,\d+)?)\s*(Mio\.?|Mrd\.?)?\s*Jahren$`, 'i');
+const RE_AGO = new RegExp(String.raw`^vor\s+(${NUM})(?:,(\d+))?\s*(Mio\.?|Mrd\.?)?\s*Jahr(?:en)?$`, 'i');
 const RE_MILLENNIUM = new RegExp(String.raw`^(\d+)\.\s*Jt\.?${BC}$`, 'i');
 const RE_CENTURY = new RegExp(String.raw`^(\d+)\.\s*Jh\.?${BC}$`, 'i');
-const RE_DECADE = /^(\d+)er$/i;
+const RE_DECADE = new RegExp(String.raw`^(\d+)er${BC}$`, 'i');
 const RE_DMY = new RegExp(String.raw`^(\d{1,2})\.\s*(\d{1,2})\.\s*(${NUM})${BC}$`, 'i');
-const RE_DMONY = new RegExp(String.raw`^(\d{1,2})\.\s*([A-Za-zÄÖÜäöü]+)\s+(${NUM})${BC}$`);
-const RE_MONY = new RegExp(String.raw`^([A-Za-zÄÖÜäöü]+)\s+(${NUM})${BC}$`);
+const RE_DMONY = new RegExp(String.raw`^(\d{1,2})\.\s*([A-Za-zÄÖÜäöü]+)\s+(${NUM})${BC}$`, 'i');
+const RE_MONY = new RegExp(String.raw`^([A-Za-zÄÖÜäöü]+)\s+(${NUM})${BC}$`, 'i');
 const RE_YEAR = new RegExp(String.raw`^(${NUM})${BC}$`, 'i');
 
 const num = (s: string): number => Number(s.replace(/\./g, ''));
@@ -44,8 +44,9 @@ function parseCore(text: string): TimePoint | null {
   let m: RegExpExecArray | null;
 
   if ((m = RE_AGO.exec(text))) {
-    const factor = m[2] ? (m[2].toLowerCase().startsWith('mio') ? 1e6 : 1e9) : 1;
-    const raw = m[1]!.replace(/\./g, '').replace(',', '.');
+    if (m[2] && !m[3]) return null; // Dezimalkomma nur mit Mio./Mrd.
+    const factor = m[3] ? (m[3].toLowerCase().startsWith('mio') ? 1e6 : 1e9) : 1;
+    const raw = m[1]!.replace(/\./g, '') + (m[2] ? `.${m[2]}` : '');
     const n = Math.round(Number(raw) * factor);
     if (!Number.isFinite(n) || n < 1) return null;
     let precision: Precision = 'jahr';
@@ -67,7 +68,8 @@ function parseCore(text: string): TimePoint | null {
   if ((m = RE_DECADE.exec(text))) {
     const n = Number(m[1]);
     if (n < 10 || n % 10 !== 0) return null;
-    return { year: n + 5, precision: 'jahrzehnt' };
+    // "Xer v. Chr." = BC-Jahre X..X+9, astronomisch -X-8..1-X, Mitte -X-3.
+    return { year: m[2] ? -n - 3 : n + 5, precision: 'jahrzehnt' };
   }
   if ((m = RE_DMY.exec(text))) {
     const year = astro(num(m[3]!), !!m[4]);
@@ -106,5 +108,6 @@ export function parseTimeInput(text: string): TimePoint | null {
   const tp = parseCore(s);
   if (!tp) return null;
   if (approx) tp.approx = true;
+  if (tp.year < BIG_BANG_YEAR || tp.year > 9999) return null;
   return isValidTimePoint(tp) ? tp : null;
 }

@@ -30,6 +30,11 @@ describe('formatTimePoint', () => {
   it('Kalendergrenze: -9999 Kalender, -10000 vor X Jahren', () => {
     expect(formatTimePoint({ year: -10000, precision: 'jahr' })).toBe('vor 12.000 Jahren');
   });
+  it('Jahrzehnte', () => {
+    expect(formatTimePoint({ year: -493, precision: 'jahrzehnt' })).toBe('490er v. Chr.');
+    expect(formatTimePoint({ year: 15, precision: 'jahrzehnt' })).toBe('10er');
+    expect(formatTimePoint({ year: 5, precision: 'jahrzehnt' })).toBe('ca. 5');
+  });
   it('ca. mit vor X Jahren', () => {
     expect(formatTimePoint({ year: B2K - 66e6, precision: 'million', approx: true })).toBe(
       'ca. vor 66 Mio. Jahren',
