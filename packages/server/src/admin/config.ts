@@ -50,6 +50,16 @@ export function loadConfig(env: Record<string, string | undefined>, cwd: string)
   const redirectUrl = get('OIDC_REDIRECT_URL');
   const allowedRaw = get('ADMIN_ALLOWED');
 
+  if (issuer) {
+    let ok = false;
+    try {
+      ok = new URL(issuer).protocol === 'https:';
+    } catch {
+      // keine URL
+    }
+    if (!ok) problems.push('OIDC_ISSUER muss eine gültige https-URL sein (https ist Pflicht)');
+  }
+
   let origin = '';
   let secureCookie = false;
   if (redirectUrl) {

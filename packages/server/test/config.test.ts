@@ -22,6 +22,25 @@ describe('loadConfig', () => {
     }
   });
 
+  it('verlangt für OIDC_ISSUER eine https-URL und nennt das Problem gesammelt, ohne Werte', () => {
+    for (const bad of ['http://auth.example/v1', 'auth.example', 'ftp://auth.example']) {
+      let msg = '';
+      try {
+        loadConfig({ ...base, OIDC_ISSUER: bad, ADMIN_ALLOWED: '' }, '/x');
+      } catch (e) {
+        expect(e).toBeInstanceOf(ConfigError);
+        msg = (e as Error).message;
+      }
+      expect(msg).toContain('OIDC_ISSUER');
+      expect(msg).toContain('https');
+      expect(msg).toContain('ADMIN_ALLOWED');
+      expect(msg).not.toContain(bad);
+    }
+    expect(loadConfig({ ...base, OIDC_ISSUER: 'https://auth.example:8443/realm' }, '/x').oidc.issuer).toBe(
+      'https://auth.example:8443/realm',
+    );
+  });
+
   it('leitet Origin und secureCookie aus der Redirect-URL ab', () => {
     const c = loadConfig(base, '/x');
     expect(c.origin).toBe('https://zeit.vpn');
