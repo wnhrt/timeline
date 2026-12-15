@@ -73,4 +73,17 @@ describe('repo', () => {
     expect(fieldOf(() => insertEpoch(db, { ...ep, layer: 'x' as never }))).toBe('layer');
     expect(fieldOf(() => insertEpoch(db, { ...ep, start: { year: 0.5, precision: 'jahr' } }))).toBe('start');
   });
+
+  it('allows several manual entries without source/externalId', () => {
+    insertEntry(db, base);
+    insertEntry(db, base);
+    expect(listEntries(db)).toHaveLength(2);
+  });
+
+  it('validates epoch color and category icon', () => {
+    const ep = { name: 'X', start: { year: 1, precision: 'jahr' as const }, end: { year: 2, precision: 'jahr' as const },
+      color: 'rot', layer: 'kosmisch' as const };
+    expect(fieldOf(() => insertEpoch(db, ep))).toBe('color');
+    expect(fieldOf(() => upsertCategory(db, { ...cat, icon: undefined as never }))).toBe('icon');
+  });
 });

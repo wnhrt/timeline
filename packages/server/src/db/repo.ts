@@ -62,6 +62,7 @@ function checkTime(tp: TimePoint, field: string): void {
 }
 
 function checkOrder(start: TimePoint, end: TimePoint): void {
+  // End counts as before start when its range begins before the start's range begins.
   if (axisRange(end)[0] < axisRange(start)[0]) throw new ValidationError('end');
 }
 
@@ -97,8 +98,10 @@ function setIf<T extends object, K extends string, V>(o: T, k: K, v: V | null): 
 }
 
 export function upsertCategory(db: Db, c: CategoryInput): void {
-  if (!c.id) throw new ValidationError('id');
+  if (typeof c.id !== 'string' || !c.id) throw new ValidationError('id');
   if (!c.name?.trim()) throw new ValidationError('name');
+  if (typeof c.icon !== 'string') throw new ValidationError('icon');
+  if (typeof c.source !== 'string') throw new ValidationError('source');
   checkColor(c.color);
   if (!Number.isInteger(c.lane)) throw new ValidationError('lane');
   db.prepare(
