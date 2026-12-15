@@ -22,6 +22,9 @@
   - Kostenlos nur für nicht-kommerzielle Nutzung, mit Quellenangabe.
   - Zwischenspeicherung höchstens 6 Monate („Cache, for longer than 6 months …“, API Terms 1.C).
   - Hinweistext und TMDB-Logo sind Pflicht (API Terms 3).
+- **Daten einmalig speichern, keine Auffrischung.** **[Entscheidung Nutzer]** Alles, was ein Eintrag braucht (Texte, Daten, Bild), wird beim Übernehmen einmal auf dem Zeitlinien-Server gespeichert und von dort ausgeliefert. Es gibt keine automatische Auffrischung. Vom externen Dienst bleiben am Eintrag nur Quelle und externe ID (dazu der Quell-Link), damit später weitere Daten abgerufen werden können. Das gilt für TMDB, Wikidata und künftige Quellen gleich.
+  - Das widerspricht der 6-Monats-Grenze aus den TMDB API Terms 1.C. Die rechtliche Bewertung liegt beim Nutzer; `docs/betrieb.md` nennt den Punkt.
+- **Kein TMDB-Logo.** **[Entscheidung Nutzer]** Der Nutzer stellt keine Logo-Datei bereit. „Über diese Seite“ zeigt nur den Hinweistext. Auch das weicht von API Terms 3 ab und steht in `docs/betrieb.md`.
 - Wikidata:
   - Jede Anfrage trägt einen User-Agent mit Kontaktangabe (Wikimedia User-Agent Policy). Die Kontaktangabe kommt aus `WIKIDATA_CONTACT` und wird nie im Code eingetragen.
   - Der Abfragedienst erlaubt 60 s pro Abfrage und ungefähr 60 s Rechenzeit pro Minute und Client. Bei 429 ist `Retry-After` zu beachten.
@@ -34,7 +37,7 @@
   - `WIKIDATA_CONTACT`: E-Mail-Adresse oder URL für den User-Agent `Zeitlinie/0.1 (<Kontakt>)`.
   - `WIKIDATA_SPARQL_URL`: Standard `https://query.wikidata.org/sparql`. Abfragedienst v1 läuft laut Wikidata bis Juni 2027; der Umstieg auf v2 ist nicht Teil dieses Plans.
 - **Adapter-Schlüssel** = Spalte `source` der Kategorie: `tmdb`, `wikidata`, `manuell`.
-- **Zwischenspeicher:** Tabelle `source_cache(key TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at TEXT NOT NULL)`, angelegt in Migration Version 2. Gültig 24 h. Der Schlüssel ist SHA-1 über Methode, URL und Body.
+- **Zwischenspeicher:** Tabelle `source_cache(key TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at TEXT NOT NULL)`, angelegt in Migration Version 3 (Version 2 belegt Teil 2 mit `sessions.email_verified`). Gültig 24 h. Abgelaufene Zeilen werden beim Schreiben in den Zwischenspeicher gelöscht, damit keine Antworten der Dienste dauerhaft liegen bleiben. Der Schlüssel ist SHA-1 über Methode, URL und Body.
 - **HTTP:** 20 s Zeitlimit. Bei 429/503 bis zu 2 Wiederholungen mit `Retry-After` (höchstens 30 s, sonst 2 s bzw. 5 s). Gleichzeitig höchstens 4 Anfragen an TMDB und 1 an den Wikidata-Abfragedienst.
 - **Zeitraum für Kandidaten** (`candidatePeriod`):
   - Ist die sichtbare Spanne ≤ 3 Jahre, gilt das Jahr der Ansichtsmitte.
@@ -74,7 +77,7 @@
   - Der Server lädt die Bilder (Batch: höchstens 4 gleichzeitig). Schlägt ein Bild fehl, wird der Eintrag ohne Bild gespeichert. Die Antwort enthält dann `warnings: [{ index, message }]`.
 - **TMDB-Hinweis in der Leseansicht:**
   - Abschnitt „Über diese Seite“ (aufklappbar im Fußbereich) mit dem Text aus API Terms 3: „This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.“
-  - Dazu das TMDB-Logo aus `<public>/about/tmdb-logo.svg`. Die Datei legt der Nutzer ab, als freigegebenes Logo von themoviedb.org/about/logos-attribution. Fehlt sie, steht nur der Text dort.
+  - Kein Logo (Entscheidung Nutzer, siehe Global Constraints).
 
 ## Review Focus
 
@@ -123,7 +126,7 @@ Dieser Task schreibt keinen Produktionscode. Er klärt, was ohne echte Antworten
   - `packages/server/src/sources/rank.ts`
   - `packages/core/src/candidates.ts`
 - Modify:
-  - `packages/server/src/db/migrate.ts`: Version 2 mit `source_cache`.
+  - `packages/server/src/db/migrate.ts`: Version 3 mit `source_cache`.
   - `packages/core/src/index.ts`
   - `packages/server/src/admin/config.ts`: neue Variablen, abgebildet als `sources: { tmdbToken?: string; wikidataContact?: string; sparqlUrl: string }`.
 - Test: `packages/server/test/http.test.ts`, `packages/server/test/rank.test.ts`, `packages/core/test/candidates.test.ts`
@@ -364,8 +367,8 @@ Die Fixtures sind von Hand nach der TMDB-Dokumentation geschrieben, bis Step 4 e
 - [ ] **Step 2:** Run: `npx playwright test --project admin --trace off`. Erwartet: alles grün.
 - [ ] **Step 3:** `docs/betrieb.md` ergänzen:
   - `TMDB_TOKEN`, `WIKIDATA_CONTACT`, `WIKIDATA_SPARQL_URL`.
-  - Ablageort des TMDB-Logos.
+  - Debian: `npm ci` muss auf dem Server selbst laufen, damit `sharp` die zur Plattform passende Binärdatei installiert; `node_modules` nicht von einem anderen System kopieren.
   - Ausgehender Zugang zu `api.themoviedb.org`, `image.tmdb.org`, `query.wikidata.org`, `commons.wikimedia.org` und `upload.wikimedia.org`.
-  - Hinweise zu den TMDB-Bedingungen (nicht-kommerziell, 6-Monats-Grenze für Zwischenspeicherung, Hinweistext und Logo) mit Link auf die Bedingungen. Die rechtliche Bewertung bleibt beim Nutzer.
+  - Hinweise zu den TMDB-Bedingungen (nicht-kommerziell, 6-Monats-Grenze für Zwischenspeicherung, Hinweistext und Logo) mit Link auf die Bedingungen. Dazu ausdrücklich: Diese Installation speichert dauerhaft und zeigt kein Logo (Entscheidungen des Nutzers). Die rechtliche Bewertung bleibt beim Nutzer.
 - [ ] **Step 4:** Run: `npm test && npm run typecheck` und alle Playwright-Projekte. Erwartet: alles grün.
 - [ ] **Step 5:** Commit „Quellen: Hinweise, Ende-zu-Ende-Prüfung, Betriebsdoku“.
