@@ -22,8 +22,10 @@ export interface Placed {
   label?: string;
   /** Unschärfe ≥ 4 px breit. */
   fuzzy: boolean;
-  /** Breite der Unschärfe in px (nur wenn `fuzzy`). */
+  /** Breite der Unschärfe in px, auf den sichtbaren Bereich [−8, Breite+8] begrenzt (nur wenn `fuzzy`). */
   fuzzyWidth?: number;
+  /** Linke Kante der (begrenzten) Unschärfe (nur wenn `fuzzy`). */
+  fuzzyX0?: number;
 }
 
 export interface Overflow {
@@ -138,7 +140,10 @@ export function layoutLane(
         const fw = (f1 - f0) * pxPerYear;
         if (fw >= FUZZY_PX) {
           p.fuzzy = true;
-          p.fuzzyWidth = fw;
+          const f0x = Math.max(c.x - fw / 2, lo);
+          const f1x = Math.min(c.x + fw / 2, hi);
+          p.fuzzyX0 = f0x;
+          p.fuzzyWidth = Math.max(0, f1x - f0x);
         }
       }
       placed.push(p);

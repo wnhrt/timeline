@@ -13,6 +13,8 @@ export interface Scene {
   entries: PubEntry[];
   spans: PubEntry[];
   nowYear: number;
+  /** Höhe der Zeichenfläche in CSS-Pixeln. */
+  height: number;
 }
 
 const AXIS_HEIGHT = 28;
@@ -22,8 +24,20 @@ const FONT = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const SMALL_FONT = '11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const LAYERS: PubEpoch['layer'][] = ['kosmisch', 'geologisch', 'menschheit'];
 
-function height(ctx: CanvasRenderingContext2D): number {
-  return ctx.canvas.height / (ctx.getTransform().a || 1);
+const BADGE_STRIP = ROW_HEIGHT;
+const MEASURE_CACHE_MAX = 5000;
+const measureCache = new Map<string, number>();
+
+/** Textbreite mit Cache über Frames hinweg (Schlüssel: Schrift + Text); begrenzt, wird bei Überlauf geleert. */
+function measureCached(ctx: CanvasRenderingContext2D, text: string): number {
+  const key = `${ctx.font}|${text}`;
+  let m = measureCache.get(key);
+  if (m === undefined) {
+    if (measureCache.size >= MEASURE_CACHE_MAX) measureCache.clear();
+    m = ctx.measureText(text).width;
+    measureCache.set(key, m);
+  }
+  return m;
 }
 
 /** Zeichnet die Szene in CSS-Pixeln (der Aufrufer setzt die devicePixelRatio-Transformation). */
@@ -33,7 +47,7 @@ export function draw(
 ): { lanes: { categoryId: string; top: number; placed: Placed[] }[] } {
   const { cam } = scene;
   const w = cam.pxWidth;
-  const h = height(ctx);
+  const h = scene.height;
   ctx.clearRect(0, 0, w, h);
   ctx.textBaseline = 'middle';
 
@@ -52,7 +66,7 @@ export function draw(
     ctx.globalAlpha = 0.5;
     ctx.fillRect(x0, bodyTop, 1, h - bodyTop);
     ctx.globalAlpha = 1;
-    const tw = ctx.measureText(ep.name).width;
+    const tw = measureCached(ctx, ep.name);
     if (x1 - x0 >= tw + 12) {
       const y = h - 8 - LAYERS.indexOf(ep.layer) * 13;
       ctx.fillStyle = ep.color;
@@ -103,18 +117,10 @@ export function draw(
   }
 
   const laneHeight = cats.length ? Math.max(LANE_MIN, (h - AXIS_HEIGHT) / cats.length) : LANE_MIN;
-  const rows = Math.max(1, Math.floor((laneHeight - 2 * LANE_PAD) / ROW_HEIGHT));
+  const rows = Math.max(1, Math.floor((laneHeight - 2 * LANE_PAD - BADGE_STRIP) / ROW_HEIGHT));
 
-  const widths = new Map<string, number>();
   ctx.font = FONT;
-  const measure = (text: string): number => {
-    let m = widths.get(text);
-    if (m === undefined) {
-      m = ctx.measureText(text).width;
-      widths.set(text, m);
-    }
-    return m;
-  };
+  const measure = (text: string): number => measureCached(ctx, text);
 
   const lanes: { categoryId: string; top: number; placed: Placed[] }[] = [];
   const spans: { cat: PubCategory; top: number; placed: Placed[]; overflow: { x: number; count: number }[] }[] = [];
@@ -158,9 +164,10 @@ export function draw(
         if (p.fuzzy && p.fuzzyWidth) {
           ctx.globalAlpha = 0.22;
           const fw = p.fuzzyWidth;
-          ctx.fillRect(p.x - fw / 2, y + 4, fw, ROW_HEIGHT - 10);
+          const f0 = p.fuzzyX0 ?? p.x - fw / 2;
+          ctx.fillRect(f0, y + 4, fw, ROW_HEIGHT - 10);
           ctx.globalAlpha = 0.12;
-          ctx.fillRect(p.x - fw / 2 - 3, y + 3, fw + 6, ROW_HEIGHT - 8);
+          ctx.fillRect(f0 - 3, y + 3, fw + 6, ROW_HEIGHT - 8);
           ctx.globalAlpha = 1;
         }
         ctx.beginPath();
@@ -176,7 +183,7 @@ export function draw(
     for (const o of lane.overflow) {
       const text = `+${o.count}`;
       const tw = measure(text) + 8;
-      const y = top + (rows - 1) * ROW_HEIGHT;
+      const y = top + rows * ROW_HEIGHT;
       ctx.fillStyle = '#444';
       ctx.globalAlpha = 0.85;
       ctx.beginPath();

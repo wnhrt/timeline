@@ -93,7 +93,40 @@ describe('layoutLane', () => {
     layoutLane(entries, c, 4);
     const t0 = performance.now();
     layoutLane(entries, c, 4);
-    expect(performance.now() - t0).toBeLessThan(50);
+    const ms = performance.now() - t0;
+    console.log(`layoutLane 2000 entries: ${ms.toFixed(2)} ms`);
+    expect(ms).toBeLessThan(20);
+  });
+});
+
+describe('layoutLane Überzahl und Ränder', () => {
+  it('bündelt zwei Cluster > 40 px Abstand zu zwei Bündeln am ersten verdrängten x', () => {
+    // 100 px pro Jahr; rows 1: das wichtige Element belegt die Zeile
+    const c = cam(2005, 10, 1000);
+    const top = entry(1, { year: 2000, precision: 'jahr' }, 5);
+    const near = [2000, 2000, 2000].map((y, k) => entry(10 + k, { year: y, precision: 'jahr' }, 1));
+    const top2 = entry(2, { year: 2003, precision: 'jahr' }, 5);
+    const far = [2003, 2003].map((y, k) => entry(20 + k, { year: y, precision: 'jahr' }, 1));
+    const { placed, overflow } = layoutLane([top, top2, ...near, ...far], c, 1);
+    expect(placed.map((p) => p.id)).toContain(1);
+    expect(overflow).toHaveLength(2);
+    expect(overflow[0]!.count).toBe(3);
+    expect(overflow[0]!.x).toBeCloseTo(c.toX(2000.5));
+    expect(overflow[1]!.count).toBe(2);
+    expect(overflow[1]!.x).toBeCloseTo(c.toX(2003.5));
+  });
+
+  it('schneidet Zeiträume an [−8, Breite+8] und begrenzt Unschärfe', () => {
+    const c = cam(2000, 10, 1000);
+    const r = entry(1, { year: 1000, precision: 'jahr' }, 3, { year: 3000, precision: 'jahr' });
+    const p = layoutLane([r], c, 2).placed[0]!;
+    expect(p.x).toBe(-MARKER_WIDTH);
+    expect(p.x2).toBe(1000 + MARKER_WIDTH);
+    const f = entry(2, { year: 2000, precision: 'jahrtausend' });
+    const q = layoutLane([f], c, 2).placed[0]!;
+    expect(q.fuzzy).toBe(true);
+    expect(q.fuzzyX0!).toBeGreaterThanOrEqual(-MARKER_WIDTH);
+    expect(q.fuzzyX0! + q.fuzzyWidth!).toBeLessThanOrEqual(1000 + MARKER_WIDTH);
   });
 });
 
@@ -109,6 +142,18 @@ describe('hitTest', () => {
   it('liefert null daneben', () => {
     expect(hitTest(placed, top, ROW_HEIGHT, 105, y)).toBeNull();
     expect(hitTest(placed, top, ROW_HEIGHT, 100, top + 5)).toBeNull();
+  });
+  it('mehrere Elemente, y unterhalb der letzten Zeile', () => {
+    const many = [
+      { id: 1, x: 100, row: 0, fuzzy: false },
+      { id: 2, x: 100, row: 1, fuzzy: false },
+      { id: 3, x: 200, row: 1, fuzzy: false },
+    ];
+    expect(hitTest(many, top, ROW_HEIGHT, 100, top + ROW_HEIGHT + 2)).toBe(2);
+    expect(hitTest(many, top, ROW_HEIGHT, 200, top + ROW_HEIGHT + 2)).toBe(3);
+    expect(hitTest(many, top, ROW_HEIGHT, 100, top + 2)).toBe(1);
+    expect(hitTest(many, top, ROW_HEIGHT, 100, top + ROW_HEIGHT * 5)).toBeNull();
+    expect(hitTest(many, top, ROW_HEIGHT, 100, top - 3)).toBeNull();
   });
   it('trifft Balken über ihre Länge', () => {
     const bar = [{ id: 9, x: 10, x2: 300, row: 0, fuzzy: false }];
