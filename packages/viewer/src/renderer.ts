@@ -40,11 +40,21 @@ function measureCached(ctx: CanvasRenderingContext2D, text: string): number {
   return m;
 }
 
+export interface DrawnLane {
+  categoryId: string;
+  /** y der obersten Zeile. */
+  top: number;
+  /** Anzahl Zeilen; darunter liegt der Streifen für „+N“. */
+  rows: number;
+  placed: Placed[];
+  overflow: { x: number; count: number }[];
+}
+
 /** Zeichnet die Szene in CSS-Pixeln (der Aufrufer setzt die devicePixelRatio-Transformation). */
 export function draw(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
-): { lanes: { categoryId: string; top: number; placed: Placed[] }[] } {
+): { lanes: DrawnLane[] } {
   const { cam } = scene;
   const w = cam.pxWidth;
   const h = scene.height;
@@ -122,13 +132,13 @@ export function draw(
   ctx.font = FONT;
   const measure = (text: string): number => measureCached(ctx, text);
 
-  const lanes: { categoryId: string; top: number; placed: Placed[] }[] = [];
+  const lanes: DrawnLane[] = [];
   const spans: { cat: PubCategory; top: number; placed: Placed[]; overflow: { x: number; count: number }[] }[] = [];
   cats.forEach((cat, k) => {
     const laneTop = AXIS_HEIGHT + k * laneHeight;
     const top = laneTop + LANE_PAD;
     const { placed, overflow } = layoutLane(byCat.get(cat.id) ?? [], cam, rows, measure);
-    lanes.push({ categoryId: cat.id, top, placed });
+    lanes.push({ categoryId: cat.id, top, rows, placed, overflow });
     spans.push({ cat, top, placed, overflow });
 
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
