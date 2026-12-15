@@ -56,6 +56,32 @@ export function prepareBatch(drafts: EntryDraft[]): PreparedBatch {
   return { entries, rows, errors };
 }
 
+export interface RowValues {
+  categoryId: string;
+  title: string;
+  start: string;
+  startApprox: boolean;
+  end: string;
+  endApprox: boolean;
+  importance: string;
+  description: string;
+}
+
+/** Entwurf aus Zeilenwerten; alles Übrige (auch `original`) bleibt vom Ausgangsentwurf erhalten. */
+export function rowToDraft(base: EntryDraft, v: RowValues): EntryDraft {
+  return {
+    ...base,
+    categoryId: v.categoryId,
+    title: v.title,
+    start: v.start,
+    startApprox: v.startApprox,
+    end: v.end,
+    endApprox: v.endApprox,
+    importance: v.importance.trim() === '' ? NaN : Number(v.importance),
+    description: v.description,
+  };
+}
+
 export function batchErrorSummary(n: number): string {
   return `${n} ${n === 1 ? 'Zeile' : 'Zeilen'} fehlerhaft – nichts gespeichert`;
 }
@@ -168,7 +194,9 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
       (rows[Math.min(i, rows.length - 1)]?.title ?? addButton).focus();
     });
     const descHint = hint();
-    cell(tr, title, titleHint);
+    const rowHint = hint();
+    rowHint.setAttribute('role', 'note');
+    cell(tr, title, titleHint, rowHint);
     cell(tr, start.root);
     cell(tr, end.root);
     cell(tr, importance, impHint);
@@ -188,7 +216,11 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
       setError(field, message) {
         if (field === 'start' || field === 'end') return (field === 'start' ? start : end).setError(message);
         const p = plain[field];
-        if (!p) return;
+        if (!p) {
+          // Feld ohne Spalte (z. B. externalId): Meldung am Zeilenende unter dem Titel zeigen.
+          rowHint.textContent = message === null ? '' : `${field}: ${message}`;
+          return;
+        }
         p[0].setAttribute('aria-invalid', String(message !== null));
         p[1].textContent = message ?? '';
       },
@@ -197,21 +229,25 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
   };
 
   const readDrafts = (): EntryDraft[] =>
-    rows.map((r) => ({
-      ...r.base,
-      categoryId: r.category.value,
-      title: r.title.value,
-      start: r.start.input.value,
-      startApprox: r.start.approx.checked,
-      end: r.end.input.value,
-      endApprox: r.end.approx.checked,
-      importance: r.importance.value.trim() === '' ? NaN : Number(r.importance.value),
-      description: r.description.value,
-    }));
+    rows.map((r) =>
+      rowToDraft(r.base, {
+        categoryId: r.category.value,
+        title: r.title.value,
+        start: r.start.input.value,
+        startApprox: r.start.approx.checked,
+        end: r.end.input.value,
+        endApprox: r.end.approx.checked,
+        importance: r.importance.value,
+        description: r.description.value,
+      }),
+    );
 
   const clearErrors = (): void => {
     general.textContent = '';
-    for (const r of rows) for (const f of ['title', 'start', 'end', 'importance', 'categoryId', 'description']) r.setError(f, null);
+    for (const r of rows) {
+      for (const f of ['title', 'start', 'end', 'importance', 'categoryId', 'description']) r.setError(f, null);
+      r.setError('', null);
+    }
   };
 
   const showErrors = (errors: Map<number, Record<string, string>>): void => {
@@ -248,7 +284,10 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
   const scroll = document.createElement('div');
   scroll.className = 'batch-scroll';
   scroll.append(table);
-  form.append(h, general, scroll, addButton, buttons);
+  const locked = document.createElement('fieldset');
+  locked.className = 'batch-fields';
+  locked.append(scroll, addButton);
+  form.append(h, general, locked, buttons);
   dialog.append(form);
 
   const fallback = categories[0]?.id ?? '';
@@ -267,7 +306,7 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
       busy = b;
       save.disabled = b;
       cancel.disabled = b;
-      addButton.disabled = b;
+      locked.disabled = b;
     };
 
     form.addEventListener('submit', (ev) => {
@@ -288,6 +327,7 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
           dialog.close();
         })
         .catch((err: unknown) => {
+          setBusy(false);
           if (err instanceof ApiError && err.errors && err.errors.length > 0) {
             const mapped = mapBatchErrors(err.errors, rows.length, prepared.rows);
             if (mapped.size > 0) return showErrors(mapped);

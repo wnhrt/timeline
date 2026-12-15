@@ -55,3 +55,21 @@ describe('categoryIdError', () => {
     expect(categoryIdError('a'.repeat(33))).toBeTruthy();
   });
 });
+
+describe('rowToDraft (Zeile aus vorhandenem Eintrag)', () => {
+  it('behält original; unberührte Zeitfelder ergeben den Originalwert', async () => {
+    const { rowToDraft } = await import('../src/admin/batchTable');
+    const { entryToDraft, draftToEntry } = await import('../src/admin/entryForm');
+    const start = { year: 1986, month: 5, precision: 'monat' as const, approx: true };
+    const base = entryToDraft({
+      id: 1, createdAt: '', updatedAt: '', categoryId: 'filme', title: 'T', start, importance: 3,
+    });
+    const draft = rowToDraft(base, {
+      categoryId: 'filme', title: 'T2', start: base.start, startApprox: base.startApprox,
+      end: '', endApprox: false, importance: '3', description: '',
+    });
+    expect(draft.original).toBe(base.original);
+    const r = draftToEntry(draft);
+    expect('entry' in r && r.entry.start).toEqual(start);
+  });
+});
