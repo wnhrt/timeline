@@ -65,6 +65,17 @@ describe('isValidTimePoint', () => {
     expect(isValidTimePoint({ year: 1980, month: 2, day: 29, precision: 'tag' })).toBe(true);
     expect(isValidTimePoint({ year: 1900, month: 2, day: 29, precision: 'tag' })).toBe(false);
   });
+  it('Schaltjahre bei negativen Jahren', () => {
+    const feb29 = (year: number) => isValidTimePoint({ year, month: 2, day: 29, precision: 'tag' });
+    expect(feb29(-4)).toBe(true);
+    expect(feb29(-400)).toBe(true);
+    expect(feb29(-100)).toBe(false);
+    expect(feb29(-1)).toBe(false);
+  });
+  it('lehnt NaN und geerbte Eigenschaftsnamen ab', () => {
+    expect(isValidTimePoint({ year: NaN, precision: 'jahr' })).toBe(false);
+    expect(isValidTimePoint({ year: 1980, precision: 'toString' as never })).toBe(false);
+  });
 });
 
 describe('entryRange', () => {

@@ -64,7 +64,7 @@ function dayOfYearIndex(year: number, month: number, day: number): number {
 
 export function isValidTimePoint(tp: TimePoint): boolean {
   if (!Number.isInteger(tp.year)) return false;
-  if (!(tp.precision in UNITS)) return false;
+  if (!Object.hasOwn(UNITS, tp.precision)) return false;
   const { month, day, precision } = tp;
   if (month !== undefined && (!Number.isInteger(month) || month < 1 || month > 12)) return false;
   if (day !== undefined) {
