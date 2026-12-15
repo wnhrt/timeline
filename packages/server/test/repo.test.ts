@@ -4,6 +4,8 @@ import { openDb } from '../src/db/open';
 import {
   ValidationError, upsertCategory, insertEntry, insertEpoch,
   listCategories, listEntries, listEpochs, type EntryInput,
+  NotFoundError, getEntry, updateEntry, searchEntries, findBySource, deleteEntry,
+  insertEntries, deleteCategory, updateEpoch, deleteEpoch,
 } from '../src/db/repo';
 
 const cat = { id: 'film', name: 'Filme', color: '#aa00ff', icon: 'film', lane: 1, source: 'tmdb' };
@@ -85,5 +87,101 @@ describe('repo', () => {
       color: 'rot', layer: 'kosmisch' as const };
     expect(fieldOf(() => insertEpoch(db, ep))).toBe('color');
     expect(fieldOf(() => upsertCategory(db, { ...cat, icon: undefined as never }))).toBe('icon');
+  });
+});
+
+describe('Verwaltung', () => {
+  const y = (year: number) => ({ year, precision: 'jahr' as const });
+  const mk = (over: Partial<EntryInput> = {}): EntryInput => ({
+    categoryId: 'film', title: 'Blade Runner', importance: 3, start: y(1982), ...over,
+  });
+
+  it('updateEntry ersetzt Felder, behält created_at, wirft NotFoundError', () => {
+    const id = insertEntry(db, mk());
+    const before = getEntry(db, id)!;
+    updateEntry(db, id, mk({ title: 'Neu', start: y(1990) }));
+    const after = getEntry(db, id)!;
+    expect(after.title).toBe('Neu');
+    expect(after.createdAt).toBe(before.createdAt);
+    expect(after.updatedAt >= before.updatedAt).toBe(true);
+    expect(() => updateEntry(db, 9999, mk())).toThrow(NotFoundError);
+  });
+
+  it('searchEntries: Achsenbereich', () => {
+    insertEntry(db, mk({ title: 'A', start: y(1986) }));
+    insertEntry(db, mk({ title: 'B', start: y(1970), end: y(1985) }));
+    insertEntry(db, mk({ title: 'C', start: y(1995) }));
+    const r = searchEntries(db, { from: 1980, to: 1990 }).map((e) => e.title);
+    expect(r.sort()).toEqual(['A', 'B']);
+  });
+
+  it('searchEntries: Text, Kategorie, Limit', () => {
+    insertEntry(db, mk());
+    insertEntry(db, mk({ title: 'Anderes', originalTitle: 'Other' }));
+    expect(searchEntries(db, { text: 'blade' }).map((e) => e.title)).toEqual(['Blade Runner']);
+    expect(searchEntries(db, { text: 'other' })).toHaveLength(1);
+    expect(searchEntries(db, { categoryId: 'xx' })).toHaveLength(0);
+    expect(searchEntries(db, { limit: 1 })).toHaveLength(1);
+  });
+
+  it('findBySource bildet externe ID auf Eintrags-ID ab', () => {
+    const id = insertEntry(db, mk({ source: 'tmdb', externalId: '78' }));
+    const m = findBySource(db, 'tmdb', ['78', '79']);
+    expect(m.get('78')).toBe(id);
+    expect(m.has('79')).toBe(false);
+  });
+
+  it('deleteEntry', () => {
+    const id = insertEntry(db, mk());
+    expect(deleteEntry(db, id)).toBe(true);
+    expect(deleteEntry(db, id)).toBe(false);
+  });
+
+  it('insertEntries: ungültige Zeile -> nichts gespeichert', () => {
+    const r = insertEntries(db, [mk(), mk({ importance: 9 }), mk()]);
+    expect(r).toMatchObject({ errors: [{ index: 1, field: 'importance' }] });
+    expect(listEntries(db)).toHaveLength(0);
+  });
+
+  it('insertEntries: Dublette im Batch', () => {
+    const r = insertEntries(db, [
+      mk({ source: 'tmdb', externalId: '78' }), mk({ source: 'tmdb', externalId: '78' }),
+    ]);
+    expect(r).toMatchObject({ errors: [{ index: 1, field: 'externalId' }] });
+    expect(listEntries(db)).toHaveLength(0);
+  });
+
+  it('insertEntries: Dublette zu vorhandenem Eintrag', () => {
+    insertEntry(db, mk({ source: 'tmdb', externalId: '78' }));
+    const r = insertEntries(db, [mk({ source: 'tmdb', externalId: '78' })]);
+    expect(r).toMatchObject({ errors: [{ index: 0, field: 'externalId' }] });
+  });
+
+  it('insertEntries: speichert alles', () => {
+    const r = insertEntries(db, [mk(), mk({ title: 'Zwei' })]);
+    expect(Array.isArray(r) && r).toHaveLength(2);
+    expect(listEntries(db)).toHaveLength(2);
+  });
+
+  it('deleteCategory', () => {
+    insertEntry(db, mk());
+    expect(fieldOf(() => deleteCategory(db, 'film'))).toBe('id');
+    upsertCategory(db, { ...cat, id: 'leer' });
+    deleteCategory(db, 'leer');
+    expect(listCategories(db).map((c) => c.id)).toEqual(['film']);
+  });
+
+  it('upsertCategory prüft das ID-Muster', () => {
+    expect(fieldOf(() => upsertCategory(db, { ...cat, id: 'Filme!' }))).toBe('id');
+  });
+
+  it('updateEpoch / deleteEpoch', () => {
+    const ep = { name: 'E', start: y(1900), end: y(1950), color: '#112233', layer: 'menschheit' as const };
+    const id = insertEpoch(db, ep);
+    updateEpoch(db, id, { ...ep, name: 'F' });
+    expect(listEpochs(db)[0]!.name).toBe('F');
+    expect(() => updateEpoch(db, 999, ep)).toThrow(NotFoundError);
+    expect(deleteEpoch(db, id)).toBe(true);
+    expect(deleteEpoch(db, id)).toBe(false);
   });
 });
