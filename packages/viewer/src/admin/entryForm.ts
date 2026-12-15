@@ -1,8 +1,18 @@
 import { formatTimePoint, axisRange } from '@zeitlinie/core';
-import type { AdminEntry, EntryInput, PubCategory } from '@zeitlinie/core';
+import type { AdminEntry, EntryInput, PubCategory, TimePoint } from '@zeitlinie/core';
 import { api, ApiError } from './api';
 import { createTimeField, readTime } from './timeField';
 import type { TimeField } from './timeField';
+
+/** Zeitangaben des bearbeiteten Eintrags: Bleibt ein Zeitfeld unberührt, gilt der Originalwert unverändert. */
+export interface DraftOriginal {
+  start?: TimePoint;
+  end?: TimePoint;
+  startText: string;
+  endText: string;
+  startApprox: boolean;
+  endApprox: boolean;
+}
 
 export interface EntryDraft {
   categoryId: string;
@@ -22,6 +32,7 @@ export interface EntryDraft {
   externalId?: string;
   /** Wird erst in Teil 3 ausgewertet. */
   imageUrl?: string;
+  original?: DraftOriginal;
 }
 
 export function draftToEntry(d: EntryDraft): { entry: EntryInput } | { errors: Record<string, string> } {
@@ -32,10 +43,14 @@ export function draftToEntry(d: EntryDraft): { entry: EntryInput } | { errors: R
   if (!Number.isInteger(d.importance) || d.importance < 1 || d.importance > 5) {
     errors.importance = 'Die Wichtigkeit muss zwischen 1 und 5 liegen.';
   }
-  const start = readTime(d.start, d.startApprox);
+  const o = d.original;
+  const keepStart = !!o?.start && d.start === o.startText && d.startApprox === o.startApprox;
+  const keepEnd = !!o?.end && d.end === o.endText && d.endApprox === o.endApprox;
+  const start: ReturnType<typeof readTime> = keepStart ? { tp: o!.start!, label: '' } : readTime(d.start, d.startApprox);
   if ('error' in start) errors.start = start.error;
   let end: ReturnType<typeof readTime> | undefined;
-  if (d.end.trim()) {
+  if (keepEnd) end = { tp: o!.end!, label: '' };
+  else if (d.end.trim()) {
     end = readTime(d.end, d.endApprox);
     if ('error' in end) errors.end = end.error;
   }
@@ -72,6 +87,10 @@ export function entryToDraft(e: AdminEntry): EntryDraft {
     curatorNote: e.curatorNote ?? '',
     tags: (e.tags ?? []).join(', '),
     sourceUrl: e.sourceUrl ?? '',
+  };
+  d.original = {
+    startText: d.start, endText: d.end, startApprox: d.startApprox, endApprox: d.endApprox,
+    start: e.start, ...(e.end ? { end: e.end } : {}),
   };
   if (e.source) d.source = e.source;
   if (e.externalId) d.externalId = e.externalId;
@@ -243,6 +262,7 @@ export function openEntryForm(opts: EntryFormOptions): Promise<'saved' | 'delete
     const setBusy = (b: boolean) => {
       busy = b;
       save.disabled = b;
+      cancel.disabled = b;
       if (del) del.disabled = b;
     };
     const fail = (err: unknown) => {
@@ -294,6 +314,9 @@ export function openEntryForm(opts: EntryFormOptions): Promise<'saved' | 'delete
         .finally(() => setBusy(false));
     });
     cancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', (ev) => {
+      if (busy) ev.preventDefault();
+    });
     del?.addEventListener('click', () => {
       if (busy || id === undefined) return;
       if (!confirm(confirmDeleteText(draft.title || title.value))) return;
