@@ -3,11 +3,12 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { DENSITY_BINS, densityBin, entryRange } from '@zeitlinie/core';
 import type { Manifest, PubEntry } from '@zeitlinie/core';
 import { openDb } from '../src/db/open';
 import { upsertCategory, insertEntry, insertEpoch, listEntries } from '../src/db/repo';
 import type { CategoryInput, EntryInput, EpochInput } from '../src/db/repo';
-import { publish } from '../src/publish';
+import { HISTORY_FILE, KEEP_PREVIOUS_MANIFESTS, publish } from '../src/publish';
 import { generateSynthetic } from '../src/cli/synthetic';
 
 type Seed = { categories: CategoryInput[]; epochs: EpochInput[]; entries: EntryInput[] };
@@ -89,28 +90,86 @@ describe('publish', () => {
     expect(r.deleted).toBe(0);
   });
 
-  it('replaces changed tile files and deletes orphans', () => {
+  it('replaces changed tile files; orphans survive the next 3 publishes, then are deleted', () => {
     publish(db, dir);
-    const before = allFiles(dir);
     const e = listEntries(db).find((x) => x.title === 'Blues Brothers')!;
-    const oldTile = Object.entries(publish(db, dir).manifest.tiles)
-      .flatMap(([l, list]) => list.map(([i, , h]) => `tiles/${l}/${i}.${h}.json`))
-      .filter((f) => readFileSync(join(dir, f), 'utf8').includes('"t":"Blues Brothers"'));
+    const tileFilesWith = (m: Manifest, title: string) =>
+      Object.entries(m.tiles)
+        .flatMap(([l, list]) => list.map(([i, , h]) => `tiles/${l}/${i}.${h}.json`))
+        .filter((f) => readFileSync(join(dir, f), 'utf8').includes(`"t":"${title}"`));
+    const first = publish(db, dir).manifest;
+    const oldTile = tileFilesWith(first, 'Blues Brothers');
     expect(oldTile.length).toBeGreaterThan(0);
-    db.prepare('UPDATE entries SET importance = 1 WHERE id = ?').run(e.id);
+    const referenced = (m: Manifest) => [
+      m.spans,
+      ...Object.entries(m.tiles).flatMap(([l, list]) => list.map(([i, , h]) => `tiles/${l}/${i}.${h}.json`)),
+    ];
+    const firstFiles = referenced(first);
+
+    // Drei weitere Veröffentlichungen mit Änderungen: Dateien des ersten Manifests bleiben.
+    const manifests: Manifest[] = [first];
+    for (const imp of [1, 2, 5]) {
+      db.prepare('UPDATE entries SET importance = ? WHERE id = ?').run(imp, e.id);
+      const r = publish(db, dir);
+      expect(r.written).toBeGreaterThan(1);
+      manifests.push(r.manifest);
+      for (const f of firstFiles) expect(existsSync(join(dir, f))).toBe(true);
+      for (const m of manifests) for (const f of referenced(m)) expect(existsSync(join(dir, f))).toBe(true);
+    }
+    // Die vierte Änderung verdrängt das erste Manifest aus der Schonfrist.
+    db.prepare('UPDATE entries SET importance = ? WHERE id = ?').run(3, e.id);
     const r = publish(db, dir);
     expect(r.deleted).toBeGreaterThan(0);
-    expect(r.written).toBeGreaterThan(1);
-    const after = allFiles(dir);
-    expect(after).not.toEqual(before);
-    for (const f of oldTile) expect(existsSync(join(dir, f))).toBe(false);
-    const newTile = Object.entries(r.manifest.tiles)
-      .flatMap(([l, list]) => list.map(([i, , h]) => `tiles/${l}/${i}.${h}.json`))
-      .filter((f) => readFileSync(join(dir, f), 'utf8').includes('"t":"Blues Brothers"'));
-    for (const f of newTile) expect(existsSync(join(dir, f))).toBe(true);
-    const m = r.manifest;
-    for (const list of Object.values(m.tiles))
-      for (const [, , h] of list) expect(after.some((f) => f.includes(`.${h}.json`))).toBe(true);
+    const gone = firstFiles.filter((f) => !referenced(r.manifest).some((g) => g === f)
+      && !manifests.slice(1).some((m) => referenced(m).includes(f)));
+    expect(gone.length).toBeGreaterThan(0);
+    for (const f of gone) expect(existsSync(join(dir, f))).toBe(false);
+    for (const m of [...manifests.slice(1), r.manifest]) for (const f of referenced(m)) expect(existsSync(join(dir, f))).toBe(true);
+    for (const f of tileFilesWith(r.manifest, 'Blues Brothers')) expect(existsSync(join(dir, f))).toBe(true);
+  });
+
+  it('unchanged republishes do not push older manifests out of the grace period', () => {
+    const first = publish(db, dir).manifest;
+    const e = listEntries(db).find((x) => x.title === 'Blues Brothers')!;
+    db.prepare('UPDATE entries SET importance = 1 WHERE id = ?').run(e.id);
+    publish(db, dir);
+    for (let k = 0; k < 6; k++) expect(publish(db, dir).deleted).toBe(0);
+    const history = JSON.parse(readFileSync(join(dir, HISTORY_FILE), 'utf8')) as string[][];
+    expect(history).toHaveLength(2);
+    expect(existsSync(join(dir, first.spans))).toBe(true);
+    for (const [l, list] of Object.entries(first.tiles))
+      for (const [i, , h] of list) expect(existsSync(join(dir, 'tiles', l, `${i}.${h}.json`))).toBe(true);
+  });
+
+  it('keeps at most current + KEEP_PREVIOUS_MANIFESTS file sets and survives a broken history file', () => {
+    const e = listEntries(db).find((x) => x.title === 'Blues Brothers')!;
+    for (const imp of [1, 2, 3, 4, 5, 1]) {
+      db.prepare('UPDATE entries SET importance = ? WHERE id = ?').run(imp, e.id);
+      publish(db, dir);
+    }
+    const history = JSON.parse(readFileSync(join(dir, HISTORY_FILE), 'utf8')) as string[][];
+    expect(history).toHaveLength(KEEP_PREVIOUS_MANIFESTS + 1);
+    writeFileSync(join(dir, HISTORY_FILE), '{kaputt');
+    const r = publish(db, dir);
+    expect(r.manifest.spans).toBeTruthy();
+    expect(JSON.parse(readFileSync(join(dir, HISTORY_FILE), 'utf8'))).toHaveLength(1);
+  });
+
+  it('stores the entry density per overview bin (nowYear from generatedAt)', () => {
+    const { manifest } = publish(db, dir, () => '2026-06-01T00:00:00.000Z');
+    const d = manifest.density;
+    expect(d.bins).toBe(DENSITY_BINS);
+    expect(d.nowYear).toBe(2026);
+    expect(d.counts).toHaveLength(DENSITY_BINS);
+    expect(d.counts.reduce((a, b) => a + b, 0)).toBe(listEntries(db).length);
+    // 30 Filme aus 1980 liegen im Abschnitt von 1980, nicht im letzten Abschnitt.
+    const k1980 = densityBin(1980.5, 2026);
+    expect(k1980).toBeLessThan(DENSITY_BINS - 1);
+    expect(d.counts[k1980]!).toBeGreaterThanOrEqual(30);
+    for (const e of listEntries(db)) {
+      const [a, b] = entryRange(e.start, e.end);
+      expect(d.counts[densityBin((a + b) / 2, 2026)]!).toBeGreaterThan(0);
+    }
   });
 
   it('leaves foreign files alone', () => {
@@ -182,5 +241,34 @@ describe('synthetic', () => {
     const d = openDb(':memory:');
     load(d, a);
     expect(listEntries(d).length).toBe(35);
+  });
+
+  it('erzeugt lange Zeiträume (10–500 Jahre und tiefe Zeit), die in der Zeitraum-Datei landen', () => {
+    const a = generateSynthetic({ perYear: 1, from: 1900, to: 2026, deep: 5, periods: 300, deepPeriods: 100 });
+    const periods = a.entries.filter((e) => e.externalId?.startsWith('syn-period-'));
+    const deep = a.entries.filter((e) => e.externalId?.startsWith('syn-deep-period-'));
+    expect(periods).toHaveLength(300);
+    expect(deep).toHaveLength(100);
+    for (const e of periods) {
+      const w = e.end!.year - e.start.year;
+      expect(w).toBeGreaterThanOrEqual(10);
+      expect(w).toBeLessThanOrEqual(500);
+      expect(e.end!.year).toBeLessThanOrEqual(2026);
+    }
+    for (const e of deep) {
+      expect(e.end!.year).toBeLessThanOrEqual(-20000);
+      expect(e.start.year).toBeGreaterThanOrEqual(2000 - 13_800_000_000);
+      expect(e.end!.year - e.start.year).toBeGreaterThanOrEqual(1000);
+    }
+    const d = openDb(':memory:');
+    load(d, a);
+    const out = mkdtempSync(join(tmpdir(), 'zl-syn-'));
+    try {
+      const { manifest } = publish(d, out);
+      const spans = JSON.parse(readFileSync(join(out, manifest.spans), 'utf8')) as PubEntry[];
+      expect(spans.length).toBe(400);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 });

@@ -11,6 +11,10 @@ export interface SyntheticOptions {
   from: number;
   to: number;
   deep: number;
+  /** Lange Zeiträume (10–500 Jahre) um [from, to]. */
+  periods?: number;
+  /** Lange Zeiträume in der tiefen Zeit (vor 10.000 v. Chr.). */
+  deepPeriods?: number;
   seed?: number;
 }
 
@@ -76,6 +80,38 @@ export function generateSynthetic(opts: SyntheticOptions): SeedFile {
       externalId: `syn-deep-${n + 1}`,
     });
   }
+  for (let n = 0; n < (opts.periods ?? 0); n++) {
+    const width = int(10, 500);
+    const start = Math.min(int(opts.from - 500, opts.to - 10), opts.to - width);
+    const w = rnd();
+    entries.push({
+      categoryId: rnd() < 0.5 ? 'filme' : 'ereignisse',
+      title: `Zeitraum ${n + 1}`,
+      start: { year: start, precision: 'jahr' },
+      end: { year: start + width, precision: 'jahr' },
+      importance: w < 0.4 ? 1 : w < 0.7 ? 2 : w < 0.88 ? 3 : w < 0.97 ? 4 : 5,
+      source: 'synthetic',
+      externalId: `syn-period-${n + 1}`,
+    });
+  }
+
+  for (let n = 0; n < (opts.deepPeriods ?? 0); n++) {
+    // Breite 10^3 … 10^9 Jahre, Ende spätestens 20.000 v. Chr.
+    const width = Math.round(10 ** (3 + rnd() * 6));
+    const end = int(BIG_BANG_YEAR + width, -20000);
+    const start = end - width;
+    const ok = COARSE.filter(([, unit]) => unit <= width / 4);
+    const precision = ok.length ? ok[int(0, ok.length - 1)]![0] : 'jahr';
+    entries.push({
+      categoryId: 'ereignisse',
+      title: `Urzeitraum ${n + 1}`,
+      start: { year: start, precision, approx: true },
+      end: { year: end, precision, approx: true },
+      importance: int(1, 5),
+      source: 'synthetic',
+      externalId: `syn-deep-period-${n + 1}`,
+    });
+  }
   return { categories: CATEGORIES, epochs: [], entries };
 }
 
@@ -83,7 +119,9 @@ function main(): void {
   const args = process.argv.slice(2);
   const out = args[0];
   if (!out || out.startsWith('--')) {
-    console.error('Aufruf: synthetic <out.json> [--perYear 300] [--from 1900] [--to 2026] [--deep 3000]');
+    console.error(
+      'Aufruf: synthetic <out.json> [--perYear 300] [--from 1900] [--to 2026] [--deep 3000] [--periods 300] [--deepPeriods 100]',
+    );
     process.exit(1);
   }
   const opt = (name: string, def: number): number => {
@@ -97,7 +135,12 @@ function main(): void {
     return v;
   };
   const data = generateSynthetic({
-    perYear: opt('perYear', 300), from: opt('from', 1900), to: opt('to', 2026), deep: opt('deep', 3000),
+    perYear: opt('perYear', 300),
+    from: opt('from', 1900),
+    to: opt('to', 2026),
+    deep: opt('deep', 3000),
+    periods: opt('periods', 300),
+    deepPeriods: opt('deepPeriods', 100),
   });
   writeFileSync(fromCwd(out), JSON.stringify(data));
   console.log(`${data.entries.length} Einträge geschrieben`);

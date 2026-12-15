@@ -1,14 +1,52 @@
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { planTiles, MAX_LEVEL } from '@zeitlinie/core';
-import type { EntryDetail, Manifest, PubCategory, PubEntry, PubEpoch, TimePoint } from '@zeitlinie/core';
+import { DENSITY_BINS, densityBin, entryRange, planTiles, MAX_LEVEL } from '@zeitlinie/core';
+import type {
+  Density, EntryDetail, Manifest, PubCategory, PubEntry, PubEpoch, TimePoint,
+} from '@zeitlinie/core';
 import { listCategories, listEntries, listEpochs } from './db/repo';
 
 const sha = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 10);
+
+/**
+ * Wie viele frühere Manifeste ihre Dateien behalten (zusätzlich zum aktuellen). Geöffnete
+ * Leseansichten mit einem älteren Manifest finden ihre Dateien so noch, bis sie das neue laden.
+ */
+export const KEEP_PREVIOUS_MANIFESTS = 3;
+/** Buchführung über die Dateimengen der letzten Manifeste (neuestes zuerst). */
+export const HISTORY_FILE = '.manifest-history.json';
+
+/** Jahr aus einem ISO-Zeitstempel („2026-12-15T…“); Rückfall: aktuelles Jahr. */
+function yearOf(iso: string): number {
+  const m = /^(-?\d{4,})-/.exec(iso);
+  return m ? Number(m[1]) : new Date().getUTCFullYear();
+}
+
+function computeDensity(entries: PubEntry[], nowYear: number): Density {
+  const counts = new Array<number>(DENSITY_BINS).fill(0);
+  for (const e of entries) {
+    const [a, b] = entryRange(e.s, e.e);
+    const k = densityBin((a + b) / 2, nowYear, DENSITY_BINS);
+    counts[k]!++;
+  }
+  return { bins: DENSITY_BINS, nowYear, counts };
+}
+
+function readHistory(outDir: string): string[][] {
+  try {
+    const data: unknown = JSON.parse(readFileSync(join(outDir, HISTORY_FILE), 'utf8'));
+    if (!Array.isArray(data)) return [];
+    return data.filter(
+      (x): x is string[] => Array.isArray(x) && x.every((f) => typeof f === 'string'),
+    );
+  } catch {
+    return [];
+  }
+}
 
 /** Feste Schlüsselreihenfolge, damit die Ausgabe reproduzierbar ist. */
 function tp(t: TimePoint): TimePoint {
@@ -79,8 +117,15 @@ export function publish(
     tiles[String(level)] = list;
   }
 
+  const generatedAt = now();
   const manifest: Manifest = {
-    version: 1, generatedAt: now(), categories, epochs, spans: spansName, tiles,
+    version: 1,
+    generatedAt,
+    categories,
+    epochs,
+    spans: spansName,
+    tiles,
+    density: computeDensity(pubEntries, yearOf(generatedAt)),
   };
 
   mkdirSync(outDir, { recursive: true });
@@ -100,14 +145,26 @@ export function publish(
   renameSync(tmp, mp);
   written++;
 
-  files.set('manifest.json', '');
+  // Dateien der letzten Manifeste bleiben erhalten (Schonfrist für geöffnete Leseansichten).
+  const current = [...files.keys()].sort();
+  const previous = readHistory(outDir);
+  const same = (a: string[] | undefined) => !!a && a.length === current.length && a.every((f, i) => f === current[i]);
+  const history = same(previous[0]) ? previous : [current, ...previous];
+  history.length = Math.min(history.length, KEEP_PREVIOUS_MANIFESTS + 1);
+  const htmp = join(outDir, `${HISTORY_FILE}.${process.pid}.tmp`);
+  writeFileSync(htmp, JSON.stringify(history));
+  renameSync(htmp, join(outDir, HISTORY_FILE));
+  const keep = new Set<string>(history.flat());
+  keep.add('manifest.json');
+
   let deleted = 0;
   const OWNED = [
     /^spans\.[0-9a-f]{10}\.json$/,
     /^tiles\/\d+\/-?\d+\.[0-9a-f]{10}\.json$/,
     /^entries\/\d+\.[0-9a-f]{10}\.json$/,
     /^\.manifest\.json\.\d+\.tmp$/,
-    /^(tiles\/\d+\/-?\d+|entries\/\d+)\.[0-9a-f]{10}\.json\.\d+\.tmp$/,
+    /^\.manifest-history\.json\.\d+\.tmp$/,
+    /^(spans|tiles\/\d+\/-?\d+|entries\/\d+)\.[0-9a-f]{10}\.json\.\d+\.tmp$/,
   ];
   const sweep = (dir: string, rel: string): void => {
     for (const name of readdirSync(dir)) {
@@ -120,7 +177,7 @@ export function publish(
         if (!inData || (rel === '' ? false : !/^(tiles|entries)(\/\d+)?$/.test(r))) continue;
         sweep(p, r);
         if (readdirSync(p).length === 0) rmdirSync(p);
-      } else if (!files.has(r) && OWNED.some((re) => re.test(r))) {
+      } else if (!keep.has(r) && OWNED.some((re) => re.test(r))) {
         unlinkSync(p);
         deleted++;
       }

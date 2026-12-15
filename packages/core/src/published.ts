@@ -29,6 +29,16 @@ export interface PubEpoch {
   layer: 'kosmisch' | 'geologisch' | 'menschheit';
 }
 
+/**
+ * Dichte der Einträge für die Übersichtsleiste: `counts[k]` = Anzahl Einträge, deren Mitte in
+ * Abschnitt k liegt (`densityBin` mit `nowYear` = Jahr von `generatedAt`).
+ */
+export interface Density {
+  bins: number;
+  nowYear: number;
+  counts: number[];
+}
+
 export interface Manifest {
   version: 1;
   generatedAt: string;
@@ -36,6 +46,7 @@ export interface Manifest {
   epochs: PubEpoch[];
   spans: string;
   tiles: Record<string, [index: number, count: number, hash: string][]>;
+  density: Density;
 }
 
 export interface EntryDetail {
