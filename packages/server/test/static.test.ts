@@ -89,3 +89,20 @@ describe('Leseansicht und /admin/', () => {
     expect((await app.request('/admin/nichts.js', { headers: { cookie } })).status).toBe(404);
   });
 });
+
+describe('Rahmenschutz unter /admin', () => {
+  const expectFrameless = (res: Response) => {
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+  };
+
+  it('HTML, Weiterleitung, Login und API senden die Header', async () => {
+    const { app, headers } = await setupApp();
+    expectFrameless(await app.request('/admin/', { headers }));
+    expectFrameless(await app.request('/admin/'));
+    expectFrameless(await app.request('/admin/api/me', { headers }));
+    expectFrameless(await app.request('/admin/api/me'));
+    expectFrameless(await app.request('/admin/nichts', { headers }));
+    expectFrameless(await app.request('/admin/login'));
+  });
+});

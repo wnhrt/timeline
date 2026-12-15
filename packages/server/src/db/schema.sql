@@ -1,3 +1,6 @@
+-- Eingefrorene Ausgangsfassung (v0) des Schemas. Änderungen gehören nicht hierher,
+-- sondern als neue Migration in src/db/migrate.ts.
+
 CREATE TABLE IF NOT EXISTS categories (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,

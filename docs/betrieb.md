@@ -6,7 +6,7 @@ Der Verwaltungsserver (`packages/server`) liefert die Leseansicht und die veröf
 
 | Variable | Pflicht | Bedeutung | Standard |
 | --- | --- | --- | --- |
-| `OIDC_ISSUER` | ja | Issuer-URL des Anbieters. Die Discovery läuft über `<Issuer>/.well-known/openid-configuration`. | – |
+| `OIDC_ISSUER` | ja | Issuer-URL des Anbieters; muss eine `https:`-URL sein, sonst bricht der Start mit einer Fehlermeldung ab. Die Discovery läuft über `<Issuer>/.well-known/openid-configuration`. | – |
 | `OIDC_CLIENT_ID` | ja | Client-ID des vertraulichen Clients. | – |
 | `OIDC_CLIENT_SECRET` | ja | Client-Secret. Liegt nur auf dem Server. | – |
 | `OIDC_REDIRECT_URL` | ja | Rücksprungadresse nach der Anmeldung. Muss auf `/admin/auth/callback` enden. Ihr Origin (Schema, Host, Port) gilt als Origin der Verwaltung. | – |
@@ -23,6 +23,7 @@ Geheimnisse (`OIDC_CLIENT_SECRET`) gehören nicht ins Repository, sondern in die
 
 ## Hinweise zur Anmeldung
 
+- **Freigabeliste:** `ADMIN_ALLOWED` wird bei jeder Anfrage gegen die bestehende Sitzung geprüft. Wer aus der Liste entfernt wird, verliert den Zugriff sofort, sobald der Server mit der geänderten Liste neu gestartet ist; seine Sitzung wird dabei gelöscht.
 - **Zulassung per E-Mail** braucht die Angaben `email` und `email_verified` im ID-Token. Es gibt keinen Aufruf des Userinfo-Endpunkts. Eine E-Mail-Adresse gilt nur, wenn `email_verified` den Wert `true` hat. Einträge der Form `sub:<wert>` funktionieren unabhängig davon.
 - **Client-Authentifizierung am Token-Endpunkt:** Der Server sendet Client-ID und Secret im Anfragekörper (`client_secret_post`). Verlangt der Anbieter `client_secret_basic`, ist das eine Codeänderung (die Authentifizierungsmethode im Login-Code), keine Konfiguration. Welche Methode Rauthy standardmäßig erwartet, ist hier nicht festgehalten; sie ist beim Einrichten zu prüfen.
 - **Abmelden:** `POST /admin/logout` löscht die Sitzung und leitet mit Status 303 weiter. Wirbt der Anbieter einen `end_session_endpoint` an, geht die Weiterleitung dorthin (mit `id_token_hint` und `post_logout_redirect_uri = <Origin>/`), sonst nach `/`.
@@ -52,7 +53,7 @@ ADMIN_ALLOWED=kurator@example.org \
 npm run admin:start
 ```
 
-Der Server legt fehlende Datenbankordner an, migriert die Datenbank beim Start (`PRAGMA user_version`) und veröffentlicht einmal. Danach veröffentlicht er 300 ms nach der letzten Änderung automatisch; nie laufen zwei Veröffentlichungen gleichzeitig.
+Der Server legt fehlende Datenbankordner an, migriert die Datenbank beim Start automatisch (`PRAGMA user_version`) und veröffentlicht einmal. Vor jedem Update daher zuerst eine Sicherung mit `.backup` anlegen (siehe [Sicherung](#sicherung)), denn Migrationen lassen sich nicht zurücknehmen. Beim Update auf die Version mit Sitzungsprüfung gegen die Freigabeliste müssen sich angemeldete Nutzer, die per E-Mail zugelassen sind, einmal neu anmelden. Danach veröffentlicht er 300 ms nach der letzten Änderung automatisch; nie laufen zwei Veröffentlichungen gleichzeitig.
 
 Die Leseansicht braucht keine Anmeldung und läuft auch ohne den Verwaltungsserver, solange die Dateien aus `out/public/data` und dem Viewer-Build ausgeliefert werden.
 
@@ -93,10 +94,13 @@ server {
     }
 
     # Verwaltung (Anmeldung, Seite, API) beim Verwaltungsserver. Der Origin-Header bleibt unverändert.
-    location /admin {
+    location /admin/ {
         proxy_pass http://127.0.0.1:8787;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto https;
+    }
+    location = /admin {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
     }
 
     # Leseansicht (gebaut mit npm run build -w @zeitlinie/viewer).
@@ -109,7 +113,9 @@ server {
 
 Hinweise:
 
+- `location /admin/` plus `location = /admin` statt eines bloßen Präfixes `/admin`: Ein Präfix würde auch fremde Pfade wie `/administrator` an den Verwaltungsserver geben.
+- Ein Header `X-Forwarded-Proto` ist nicht nötig: Der Server wertet ihn nicht aus. Ob das Sitzungs-Cookie `Secure` ist, bestimmt allein `OIDC_REDIRECT_URL`.
 - `OIDC_REDIRECT_URL` muss die öffentliche Adresse nennen (`https://zeitlinie.example.org/admin/auth/callback`), nicht die interne.
 - Der statische `location /data/` mit `immutable` ist nur richtig, weil dort ausschließlich Dateien mit Hash im Namen liegen (Kacheln, Einträge, Zeiträume). Das Manifest hat die eigene Regel darüber. Die Datenbank (`out/db`) darf nie ausgeliefert werden; die Pfade oben zeigen bewusst nur auf `out/public/data` und den Viewer-Build.
 - Der Verwaltungsserver hört standardmäßig nur auf `127.0.0.1`. Bleibt es dabei, ist er nur über den vorgeschalteten Webserver erreichbar.
-- Veröffentlichte Dateien werden nach einer Änderung nicht sofort gelöscht, damit offene Leseansichten mit altem Manifest weiter arbeiten (Schonfrist aus Teil 1).
+- Veröffentlichte Dateien werden nach einer Änderung nicht sofort gelöscht, damit offene Leseansichten mit altem Manifest weiter arbeiten.

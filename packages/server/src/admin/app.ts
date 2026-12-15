@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { join } from 'node:path';
 import { openDb } from '../db/open';
 import { publish } from '../publish';
@@ -28,6 +28,14 @@ export async function createApp(
   const auth = await authRoutes(cfg, db, { now });
 
   const app = new Hono<AuthEnv>();
+  // Die Verwaltung darf in keinem fremden Rahmen erscheinen (Clickjacking).
+  const noFraming: MiddlewareHandler = async (c, next) => {
+    await next();
+    c.res.headers.set('X-Frame-Options', 'DENY');
+    c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  };
+  app.use('/admin', noFraming);
+  app.use('/admin/*', noFraming);
   // Die Anmeldung zuerst und ohne Sitzungsprüfung, sonst käme niemand mehr hinein.
   app.route('/', auth);
 

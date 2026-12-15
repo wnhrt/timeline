@@ -112,6 +112,22 @@ export function upsertCategory(db: Db, c: CategoryInput): void {
   ).run(categoryParams(c));
 }
 
+const OPTIONAL_STRINGS = [
+  'originalTitle', 'description', 'curatorNote', 'imageFile', 'thumbFile',
+  'imageSourceUrl', 'imageCredit', 'source', 'externalId', 'sourceUrl',
+] as const;
+
+function checkOptionalTypes(e: EntryInput): void {
+  const r = e as unknown as Record<string, unknown>;
+  for (const f of OPTIONAL_STRINGS) {
+    if (r[f] !== undefined && r[f] !== null && typeof r[f] !== 'string') throw new ValidationError(f);
+  }
+  if (r.tags !== undefined && !(Array.isArray(r.tags) && r.tags.every((t) => typeof t === 'string')))
+    throw new ValidationError('tags');
+  if (r.extra !== undefined && (typeof r.extra !== 'object' || r.extra === null || Array.isArray(r.extra)))
+    throw new ValidationError('extra');
+}
+
 export function validateEntry(db: Db, e: EntryInput): void {
   if (typeof e.title !== 'string' || !e.title.trim()) throw new ValidationError('title');
   if (!Number.isInteger(e.importance) || e.importance < 1 || e.importance > 5)
@@ -121,6 +137,7 @@ export function validateEntry(db: Db, e: EntryInput): void {
     checkTime(e.end, 'end');
     checkOrder(e.start, e.end);
   }
+  checkOptionalTypes(e);
   const cat = db.prepare('SELECT 1 FROM categories WHERE id = ?').get(e.categoryId);
   if (!cat) throw new ValidationError('categoryId');
 }

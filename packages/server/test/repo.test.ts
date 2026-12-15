@@ -205,3 +205,34 @@ describe('insertCategory', () => {
     expect(fieldOf(() => insertCategory(db, { ...cat, id: 'neu', color: 'red' }))).toBe('color');
   });
 });
+
+describe('validateEntry: Typen optionaler Felder', () => {
+  const strings = [
+    'originalTitle', 'description', 'curatorNote', 'imageFile', 'thumbFile',
+    'imageSourceUrl', 'imageCredit', 'source', 'externalId', 'sourceUrl',
+  ];
+  for (const f of strings) {
+    it(`${f} muss ein String sein`, () => {
+      expect(fieldOf(() => insertEntry(db, { ...base, [f]: 5 } as unknown as EntryInput))).toBe(f);
+      expect(fieldOf(() => insertEntry(db, { ...base, [f]: { a: 1 } } as unknown as EntryInput))).toBe(f);
+    });
+  }
+
+  it('tags: Liste von Strings', () => {
+    expect(fieldOf(() => insertEntry(db, { ...base, tags: 'a' } as unknown as EntryInput))).toBe('tags');
+    expect(fieldOf(() => insertEntry(db, { ...base, tags: ['a', 1] } as unknown as EntryInput))).toBe('tags');
+    expect(fieldOf(() => insertEntry(db, { ...base, tags: ['a', 'b'] }))).toBeUndefined();
+  });
+
+  it('extra: einfaches Objekt', () => {
+    for (const bad of ['x', 5, [1], true]) {
+      expect(fieldOf(() => insertEntry(db, { ...base, extra: bad } as unknown as EntryInput))).toBe('extra');
+    }
+    expect(fieldOf(() => insertEntry(db, { ...base, extra: { a: 1 } }))).toBeUndefined();
+  });
+
+  it('gilt auch beim Ändern', () => {
+    const id = insertEntry(db, base);
+    expect(fieldOf(() => updateEntry(db, id, { ...base, description: 7 } as unknown as EntryInput))).toBe('description');
+  });
+});
