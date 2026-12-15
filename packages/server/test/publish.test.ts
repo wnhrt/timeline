@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -60,8 +60,12 @@ describe('publish', () => {
       }
     }
     expect(tileFiles).toBeGreaterThan(0);
-    const entries = JSON.parse(readFileSync(join(dir, m.spans), 'utf8')) as PubEntry[];
-    for (const pe of entries) {
+    const all: PubEntry[] = JSON.parse(readFileSync(join(dir, m.spans), 'utf8'));
+    for (const [level, list] of Object.entries(m.tiles))
+      for (const [index, , h] of list)
+        all.push(...JSON.parse(readFileSync(join(dir, 'tiles', level, `${index}.${h}.json`), 'utf8')));
+    expect(new Set(all.map((p) => p.id)).size).toBe(listEntries(db).length);
+    for (const pe of all) {
       const text = readFileSync(join(dir, 'entries', `${pe.id}.${pe.h}.json`), 'utf8');
       expect(hash(text)).toBe(pe.h);
     }
@@ -89,15 +93,51 @@ describe('publish', () => {
     publish(db, dir);
     const before = allFiles(dir);
     const e = listEntries(db).find((x) => x.title === 'Blues Brothers')!;
+    const oldTile = Object.entries(publish(db, dir).manifest.tiles)
+      .flatMap(([l, list]) => list.map(([i, , h]) => `tiles/${l}/${i}.${h}.json`))
+      .filter((f) => readFileSync(join(dir, f), 'utf8').includes('"t":"Blues Brothers"'));
+    expect(oldTile.length).toBeGreaterThan(0);
     db.prepare('UPDATE entries SET importance = 1 WHERE id = ?').run(e.id);
     const r = publish(db, dir);
     expect(r.deleted).toBeGreaterThan(0);
     expect(r.written).toBeGreaterThan(1);
     const after = allFiles(dir);
     expect(after).not.toEqual(before);
+    for (const f of oldTile) expect(existsSync(join(dir, f))).toBe(false);
+    const newTile = Object.entries(r.manifest.tiles)
+      .flatMap(([l, list]) => list.map(([i, , h]) => `tiles/${l}/${i}.${h}.json`))
+      .filter((f) => readFileSync(join(dir, f), 'utf8').includes('"t":"Blues Brothers"'));
+    for (const f of newTile) expect(existsSync(join(dir, f))).toBe(true);
     const m = r.manifest;
     for (const list of Object.values(m.tiles))
       for (const [, , h] of list) expect(after.some((f) => f.includes(`.${h}.json`))).toBe(true);
+  });
+
+  it('leaves foreign files alone', () => {
+    mkdirSync(join(dir, 'tiles'), { recursive: true });
+    mkdirSync(join(dir, 'other'), { recursive: true });
+    writeFileSync(join(dir, 'notes.txt'), 'x');
+    writeFileSync(join(dir, 'tiles', 'README'), 'x');
+    writeFileSync(join(dir, 'other', 'spans.abcdef0123.json'), 'x');
+    publish(db, dir);
+    publish(db, dir);
+    expect(existsSync(join(dir, 'notes.txt'))).toBe(true);
+    expect(existsSync(join(dir, 'tiles', 'README'))).toBe(true);
+    expect(existsSync(join(dir, 'other', 'spans.abcdef0123.json'))).toBe(true);
+  });
+
+  it('does not follow symlinks out of outDir', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'zl-out-'));
+    try {
+      const victim = join(outside, '0.abcdef0123.json');
+      writeFileSync(victim, 'x');
+      mkdirSync(join(dir, 'tiles'), { recursive: true });
+      symlinkSync(outside, join(dir, 'tiles', '3'));
+      publish(db, dir);
+      expect(existsSync(victim)).toBe(true);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('puts the long period Jura into spans, not into tiles', () => {

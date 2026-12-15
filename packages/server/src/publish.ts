@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { planTiles, MAX_LEVEL } from '@zeitlinie/core';
@@ -89,7 +89,9 @@ export function publish(
     const p = join(outDir, rel);
     if (existsSync(p)) continue;
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, text);
+    const t = `${p}.${process.pid}.tmp`;
+    writeFileSync(t, text);
+    renameSync(t, p);
     written++;
   }
   const mp = join(outDir, 'manifest.json');
@@ -100,14 +102,25 @@ export function publish(
 
   files.set('manifest.json', '');
   let deleted = 0;
+  const OWNED = [
+    /^spans\.[0-9a-f]{10}\.json$/,
+    /^tiles\/\d+\/-?\d+\.[0-9a-f]{10}\.json$/,
+    /^entries\/\d+\.[0-9a-f]{10}\.json$/,
+    /^\.manifest\.json\.\d+\.tmp$/,
+    /^(tiles\/\d+\/-?\d+|entries\/\d+)\.[0-9a-f]{10}\.json\.\d+\.tmp$/,
+  ];
   const sweep = (dir: string, rel: string): void => {
     for (const name of readdirSync(dir)) {
       const p = join(dir, name);
       const r = rel ? `${rel}/${name}` : name;
-      if (statSync(p).isDirectory()) {
+      const st = lstatSync(p);
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) {
+        const inData = rel !== '' || name === 'tiles' || name === 'entries';
+        if (!inData || (rel === '' ? false : !/^(tiles|entries)(\/\d+)?$/.test(r))) continue;
         sweep(p, r);
         if (readdirSync(p).length === 0) rmdirSync(p);
-      } else if (!files.has(r)) {
+      } else if (!files.has(r) && OWNED.some((re) => re.test(r))) {
         unlinkSync(p);
         deleted++;
       }
