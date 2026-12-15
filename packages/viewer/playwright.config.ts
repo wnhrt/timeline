@@ -15,9 +15,17 @@ export default defineConfig({
   },
   projects: [
     { name: 'viewer', testIgnore: /perf\.spec\.ts$/ },
-    // Leistungsprüfung: eigene Daten (out/perf/data), nur vor perf.spec.ts erzeugt.
+    // Leistungsprüfung: eigene Daten (out/perf/data), nur vor perf.spec.ts erzeugt. Läuft allein
+    // (ein Worker, nach dem viewer-Projekt), damit parallele Tests die Zeitmessung nicht stören.
+    // Schnelle Normalprüfung ohne Leistungsteil: `npx playwright test --project viewer`.
     { name: 'perf-setup', testMatch: /perf-setup\.ts$/ },
-    { name: 'perf', testMatch: /perf\.spec\.ts$/, dependencies: ['perf-setup'] },
+    {
+      name: 'perf',
+      testMatch: /perf\.spec\.ts$/,
+      dependencies: ['perf-setup', 'viewer'],
+      fullyParallel: false,
+      workers: 1,
+    },
   ],
   webServer: {
     command: `npx vite --port ${PORT} --strictPort`,
