@@ -1,6 +1,6 @@
 import { axisRange, formatTimePoint } from '@zeitlinie/core';
 import type { CategoryInput, EpochInput, EpochLayer, TimePoint } from '@zeitlinie/core';
-import { api, ApiError } from './api';
+import { api, ApiError, showApiError } from './api';
 import type { ApiEpoch } from './api';
 import { createTimeField, readTime } from './timeField';
 
@@ -155,7 +155,7 @@ function openSubForm(opts: {
         .catch((err: unknown) => {
           if (err instanceof ApiError) {
             if (err.field && opts.fields.some((f) => f.name === err.field)) show({ [err.field]: err.message });
-            else general.textContent = err.message;
+            else showApiError(general, err.message, err);
           } else {
             general.textContent = 'Unerwarteter Fehler.';
             console.error(err);
@@ -305,7 +305,7 @@ export function openManage(): Promise<'saved' | 'cancelled'> {
     setBusy(true);
     fn()
       .catch((err: unknown) => {
-        if (err instanceof ApiError) general.textContent = err.message;
+        if (err instanceof ApiError) showApiError(general, err.message, err);
         else {
           general.textContent = 'Unerwarteter Fehler.';
           console.error(err);
@@ -388,7 +388,8 @@ export function openManage(): Promise<'saved' | 'cancelled'> {
     setBusy(true);
     render()
       .catch((err: unknown) => {
-        general.textContent = err instanceof ApiError ? err.message : 'Unerwarteter Fehler.';
+        if (err instanceof ApiError) showApiError(general, err.message, err);
+        else general.textContent = 'Unerwarteter Fehler.';
       })
       .finally(() => {
         setBusy(false);

@@ -1,5 +1,5 @@
 import type { EntryInput, PubCategory } from '@zeitlinie/core';
-import { api, ApiError } from './api';
+import { api, ApiError, showApiError } from './api';
 import type { BatchError } from './api';
 import { draftToEntry, newDraft } from './entryForm';
 import type { EntryDraft } from './entryForm';
@@ -332,7 +332,7 @@ export function openBatchTable(opts: { drafts: EntryDraft[]; categories: PubCate
             const mapped = mapBatchErrors(err.errors, rows.length, prepared.rows);
             if (mapped.size > 0) return showErrors(mapped);
           }
-          if (err instanceof ApiError) general.textContent = err.message;
+          if (err instanceof ApiError) showApiError(general, err.message, err);
           else {
             general.textContent = 'Unerwarteter Fehler.';
             console.error(err);

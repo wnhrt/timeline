@@ -1,6 +1,6 @@
 import { formatTimePoint, axisRange } from '@zeitlinie/core';
 import type { AdminEntry, EntryInput, PubCategory, TimePoint } from '@zeitlinie/core';
-import { api, ApiError } from './api';
+import { api, ApiError, showApiError } from './api';
 import { createTimeField, readTime } from './timeField';
 import type { TimeField } from './timeField';
 
@@ -273,7 +273,7 @@ export function openEntryForm(opts: EntryFormOptions): Promise<'saved' | 'delete
         setError(err.field, err.message);
         general.textContent = 'Bitte die markierten Felder prüfen.';
       } else {
-        general.textContent = err.message;
+        showApiError(general, err.message, err);
       }
     };
 
