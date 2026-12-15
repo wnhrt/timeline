@@ -1,13 +1,12 @@
 /**
- * Verwaltungsserver der E2E-Prüfung (nur Test): temporäre Datenbank und Datenordner aus dev-seed.json,
+ * Verwaltungsserver der E2E-Prüfung (nur Test): Datenbank und Datenordner unter out/e2e-admin (bei jedem Start geleert) aus dev-seed.json,
  * frischer `vite build` der Leseansicht, nachgebildeter OIDC-Anbieter. Der Testendpunkt
  * `POST /__test/user` wählt den Nutzer, mit dem der Anbieter den nächsten Login bestätigt; er gibt es
  * nur hier, nie im Produktionscode.
  */
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
 import { createApp } from '../../server/src/admin/app';
@@ -21,7 +20,11 @@ import { ADMIN_PORT, ALLOWED_EMAIL } from './admin-const';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const origin = `http://127.0.0.1:${ADMIN_PORT}`;
-const tmp = mkdtempSync(join(tmpdir(), 'zeitlinie-e2e-admin-'));
+// Fester Ordner unter out/ (nicht versioniert): wird bei jedem Start geleert, denn Playwright beendet den Server
+// nicht immer so, dass aufgeräumt werden kann.
+const tmp = join(ROOT, 'out/e2e-admin');
+rmSync(tmp, { recursive: true, force: true });
+mkdirSync(tmp, { recursive: true });
 const viewerDist = join(tmp, 'dist');
 
 await build({
