@@ -20,6 +20,11 @@ export function tileIndex(t: number, level: number): number {
   return Math.floor(t / tileWidth(level));
 }
 
+/**
+ * Alle Kachelindizes von tileIndex(from) bis tileIndex(to), jeweils einschließlich.
+ * Der Aufrufer muss `level` aus `levelForSpan(to - from)` nehmen, sonst entstehen
+ * sehr viele Indizes.
+ */
 export function tilesInRange(level: number, from: number, to: number): number[] {
   const a = tileIndex(from, level);
   const b = tileIndex(to, level);
