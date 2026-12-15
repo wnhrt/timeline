@@ -64,6 +64,7 @@ Technik: TypeScript für Frontend und Server, SQLite als Datenbank. **[Vorschlag
 
 ### 7.2 Datumsmodell
 
+- Jahre, Monate und Tage sind immer exakt angebbar (z. B. 1986, März 1986, 14.3.1986). **[Entscheidung Nutzer]** Nur die Genauigkeiten ab `jahrzehnt` speichern die Mitte ihres Bereichs.
 - Gespeichert: Jahr (Ganzzahl, 64 Bit; reicht bis zum Urknall), optional Monat, optional Tag, Genauigkeit (`tag`, `monat`, `jahr`, `jahrzehnt`, `jahrhundert`, `jahrtausend`, `zehntausend`, `hunderttausend`, `million`, `zehn_millionen`, `hundert_millionen`, `milliarde`), Flag „ca.“.
 - Jahre astronomisch gezählt (1 v. Chr. = 0, 2 v. Chr. = −1); Anzeige wandelt um. **[Vorschlag]**
 - Anzeige **[Vorschlag]**: ab 10.000 v. Chr. als „v. Chr.“/Jahreszahl; davor als „vor X Jahren“ mit passender Einheit („vor 66 Mio. Jahren“, „vor 13,8 Mrd. Jahren“).
@@ -149,4 +150,4 @@ Frameworks und Bibliotheken, Canvas vs. WebGL im Detail, Kachelformat und -grenz
 - TMDB-Nutzungsbedingungen für interne Nutzung und gespeicherte Poster; Rate-Limits.
 - Ob Impressum/Datenschutzerklärung im VPN nötig sind.
 - Betriebssystem/Umgebung des Servers im VPN.
-- Client in Rauthy anlegen (Redirect-URL der Verwaltung); Issuer-URL und zugelassene Nutzer festlegen.
+- Rauthy-Client, Issuer-URL und zugelassene Nutzer konfiguriert der Nutzer selbst beim Deployment. Die Umsetzung liefert nur die Umgebungsvariablen samt Beschreibung und testet gegen einen nachgebildeten OIDC-Anbieter. **[Entscheidung Nutzer]**
