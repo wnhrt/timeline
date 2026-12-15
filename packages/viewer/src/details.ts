@@ -31,6 +31,7 @@ export class DetailPanel {
     private readonly root: HTMLElement,
     private readonly fetchJson: (path: string) => Promise<unknown>,
     private readonly dataBase: string,
+    private readonly detailActions?: (e: PubEntry) => HTMLElement[],
   ) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !this.root.hidden) this.close();
@@ -55,19 +56,19 @@ export class DetailPanel {
     const opening = this.root.hidden;
     if (opening && document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
     this.root.hidden = false;
-    this.render(entry.t, formatRange(entry.s, entry.e), undefined, 'Lädt …');
+    this.render(entry, entry.t, formatRange(entry.s, entry.e), undefined, 'Lädt …', false);
     if (opening) this.root.querySelector('h2')?.focus();
     try {
       const d = (await this.fetchJson(`entries/${entry.id}.${entry.h}.json`)) as EntryDetail;
       if (mine !== this.token) return;
-      this.render(d.t, formatRange(d.s, d.e), d);
+      this.render(entry, d.t, formatRange(d.s, d.e), d, undefined, true);
     } catch {
       if (mine !== this.token) return;
-      this.render(entry.t, formatRange(entry.s, entry.e), undefined, 'Details konnten nicht geladen werden.');
+      this.render(entry, entry.t, formatRange(entry.s, entry.e), undefined, 'Details konnten nicht geladen werden.', true);
     }
   }
 
-  private render(title: string, date: string, d?: EntryDetail, note?: string): void {
+  private render(entry: PubEntry, title: string, date: string, d?: EntryDetail, note?: string, withActions = false): void {
     // Schließen-Knopf und Überschrift bleiben dieselben Elemente (nie aushängen: das nähme den Fokus).
     let h2 = this.root.querySelector('h2');
     if (!h2) {
@@ -112,6 +113,14 @@ export class DetailPanel {
         a.rel = 'noopener noreferrer';
         p.append(a);
         nodes.push(p);
+      }
+    }
+    if (withActions && this.detailActions) {
+      const actions = this.detailActions(entry);
+      if (actions.length > 0) {
+        const box = el('div', undefined, 'actions');
+        box.append(...actions);
+        nodes.push(box);
       }
     }
     h2.after(...nodes);

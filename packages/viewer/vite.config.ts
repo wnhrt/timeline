@@ -53,9 +53,14 @@ const denyPrivate = (): Plugin => {
   };
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  root: here('.'),
   plugins: [denyPrivate()],
-  publicDir: here('../../out/public'),
+  // Veröffentlichte Daten gehören nicht in den Build: der Server liefert sie zur Laufzeit aus.
+  publicDir: command === 'serve' ? here('../../out/public') : false,
+  build: {
+    rollupOptions: { input: { index: here('index.html'), admin: here('admin.html') } },
+  },
   server: {
     fs: {
       strict: true,
@@ -63,4 +68,4 @@ export default defineConfig({
       deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.db', '**/*.db-*', '**/out/db/**', '**/fixtures/**'],
     },
   },
-});
+}));

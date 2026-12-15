@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Zeitlinie – Verwaltung</title>
+  </head>
+  <body>
+    <div id="admin-bar"></div>
+    <header id="top">
+      <canvas id="overview" role="slider" tabindex="0" aria-label="Übersicht" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+      <div id="controls">
+        <div id="jump">
+          <label for="jump-input">Zeitpunkt</label>
+          <input
+            id="jump-input"
+            type="text"
+            autocomplete="off"
+            placeholder="1980, 500 v. Chr., vor 66 Mio. Jahren"
+            aria-invalid="false"
+            aria-describedby="jump-hint"
+          />
+          <p id="jump-hint" hidden>Unbekanntes Format – z. B. 1980, 500 v. Chr., vor 66 Mio. Jahren</p>
+        </div>
+        <select id="epoch-jump" aria-label="Zu einer Epoche springen">
+          <option value="">Epoche …</option>
+        </select>
+        <div id="toggles" role="group" aria-label="Kategorien"></div>
+      </div>
+    </header>
+    <main>
+      <div id="stage"><canvas id="main-canvas" aria-label="Zeitlinie" tabindex="-1"></canvas></div>
+      <aside id="detail" aria-live="polite" hidden></aside>
+    </main>
+    <details id="list-view">
+      <summary>Listenansicht der sichtbaren Einträge</summary>
+      <p id="list-note"></p>
+      <ul id="list"></ul>
+    </details>
+    <footer>Filmdaten: TMDB · Ereignisse: Wikidata</footer>
+    <script type="module" src="/src/admin/main.ts"></script>
+  </body>
+</html>
